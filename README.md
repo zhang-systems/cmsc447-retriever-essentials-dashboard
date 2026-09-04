@@ -1,2 +1,101 @@
-# cmsc447-project-team
-CMSC 447 Software Engineering - Team Project
+# Retriever Essentials Dashboard
+
+CMSC 447 — Software Engineering I, Fall 2026
+
+A dashboard for UMBC's Dean of Students office to view service data from departments like Retriever Essentials and CARE in one place — upload CSVs, see charts, and filter by time range.
+
+**Team:** Zheng Zhang · Mustabshirah Musarrat · Darren Ho
+
+---
+
+## How to view
+
+**Smoke test:** Download `smoke_test/index.html`, double-click to open in browser.
+
+**Prototype:** Download `prototype/index.html`, double-click to open in browser.
+
+---
+
+## Project structure
+
+```
+cmsc447-project/
+├── backend/         Flask API - handles CSV upload, PII checks, and data storage
+├── smoke_test/      Web page to test the backend's upload and validation
+└── prototype/       Clickable walkthrough of all 7 UI screens (no backend needed)
+```
+
+---
+
+## Backend
+
+The backend accepts a CSV upload, checks it for student names/IDs (FERPA protection), stores clean data in a database, and serves it back to the dashboard.
+
+**Required CSV columns:** `Department, Date, Service Type, Count, Food Weight`
+
+### Setup
+
+```
+cd backend
+pip install -r requirements.txt
+python app.py
+```
+
+Server runs at `http://127.0.0.1:5000`. Visit that address in a browser — you should see `{"status": "ok"}`.
+
+### Endpoints
+
+| Endpoint | Method | What it does |
+|---|---|---|
+| `/` | GET | Health check |
+| `/upload` | POST | Upload a CSV file (form field: `file`) |
+| `/data?department=all` | GET | Get all records, or filter by department name |
+
+---
+
+## Smoke test
+
+A simple web page for checking that the backend works — no Postman needed.
+
+### How to use
+
+1. Make sure the backend is running (`python app.py`)
+2. Open `smoke_test/index.html` in a browser
+3. Drag in a CSV, or click **Valid CSV** / **PII CSV** to run the saved test files
+4. Check the results against the checklist at the bottom
+
+**What it tests:**
+- Backend is reachable
+- A clean CSV uploads successfully
+- A CSV with student info gets rejected
+
+---
+
+## Prototype
+
+A clickable walkthrough of the full dashboard design — all 7 screens from login to the enhanced dashboard, styled in UMBC's black and gold.
+
+### How to use
+
+Open `prototype/index.html` in a browser. Use the nav bar or the Previous/Next buttons to move through the screens:
+
+1. Login
+2. Empty state
+3. Upload
+4a. Upload rejected (PII detected)
+4b. Upload success
+5. Loading
+6. Dashboard (core) — filters, summary cards, charts
+7. Dashboard (enhanced) — export, timestamp, compare-to-last-period *(bonus, not required for v1)*
+
+This is a static mockup for demos and presentations — it isn't connected to the backend.
+
+---
+
+## Tech stack
+
+- **Frontend:** React (planned) / static HTML for prototype and smoke test
+- **Backend:** Flask (Python)
+- **Database:** SQLite
+
+**Why:** Python's pandas library makes CSV parsing and PII detection simple, Flask is lightweight for a small API, and SQLite needs no separate setup for development.
