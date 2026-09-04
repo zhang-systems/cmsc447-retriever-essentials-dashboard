@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Retriever Essentials — Prototype Walkthrough</title>
+<style>
+  :root {
+    --umbc-black: #1a1a1a;
+    --umbc-gold: #ffc72c;
+    --bg: #ffffff;
+    --panel-bg: #f7f7f5;
+    --border: #d9d9d6;
+    --text: #1a1a1a;
+    --text-dim: #5a5a58;
+    --green: #2e7d42;
+    --green-bg: #eaf6ec;
+    --red: #b3261e;
+    --red-bg: #fbeceb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* Black header bar, same look as UMBC's site */
+  .topbar {
+    background: var(--umbc-black);
+    color: #fff;
+    padding: 16px 32px;
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .topbar span { color: var(--umbc-gold); }
+
+  /* Gold navigation bar - one button per screen, just like UMBC's Home/About Us/etc row */
+  .navbar {
+    background: var(--umbc-gold);
+    display: flex;
+    flex-wrap: wrap;
+    padding: 6px 24px;
+    gap: 4px;
+  }
+  .navbar button {
+    background: none;
+    border: none;
+    padding: 12px 16px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #1a1a1a;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .navbar button:hover { background: rgba(0,0,0,0.08); }
+  .navbar button.active { background: #1a1a1a; color: var(--umbc-gold); }
+
+  .stage {
+    max-width: 720px;
+    margin: 40px auto;
+    padding: 0 20px;
+  }
+
+  /* Each of the 7 screens is one of these panels - only one shown at a time */
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  .screen-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .screen-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 0 0 20px;
+  }
+
+  .mock {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .mock-header {
+    background: var(--umbc-black);
+    color: #fff;
+    padding: 14px 20px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mock-header .badge {
+    background: var(--umbc-gold);
+    color: #1a1a1a;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 4px;
+  }
+  .mock-body { padding: 28px; }
+
+  /* Reusable pieces used inside the mock screens below */
+  .field { margin-bottom: 14px; }
+  .field label { display:block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+  .field input {
+    width: 100%; padding: 10px; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 14px;
+  }
+  .btn-gold {
+    width: 100%; padding: 12px; background: var(--umbc-gold); border: none;
+    border-radius: 6px; font-weight: 700; cursor: pointer; margin-top: 6px;
+  }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--text-dim); }
+  .empty-state .icon { font-size: 40px; margin-bottom: 10px; }
+  .box-error {
+    background: var(--red-bg); border: 1px solid #eec3c0; color: var(--red);
+    padding: 14px; border-radius: 6px; font-size: 13px; margin-top: 16px;
+  }
+  .box-success {
+    background: var(--green-bg); border: 1px solid #b7dcbe; color: var(--green);
+    padding: 14px; border-radius: 6px; font-size: 13px; margin-top: 16px;
+  }
+  .filepill {
+    border: 1px solid var(--border); border-radius: 6px; padding: 12px;
+    font-size: 13px; color: var(--text-dim); text-align: center;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #ececea 25%, #f5f5f3 50%, #ececea 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+    border-radius: 6px; height: 60px; margin-bottom: 12px;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .loading-banner {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; margin-bottom: 16px;
+    background: #fff8e6; border: 1px solid #f0dfa0; border-radius: 6px;
+    font-size: 13px; color: #7a5c00;
+  }
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid #e6c65c; border-top-color: #7a5c00;
+    animation: spin 0.8s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cards-row { display: flex; gap: 12px; margin-bottom: 16px; }
+  .card-stat {
+    flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+    background: var(--panel-bg);
+  }
+  .card-stat .label { font-size: 12px; color: var(--text-dim); }
+  .card-stat .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; }
+  .filters button {
+    border: 1px solid var(--border); background: #fff; padding: 7px 14px;
+    border-radius: 20px; font-size: 12.5px; cursor: pointer;
+  }
+  .filters button.on { background: var(--umbc-gold); border-color: var(--umbc-gold); font-weight: 700; }
+  .chart-placeholder {
+    border: 1px solid var(--border); border-radius: 8px; padding: 20px;
+    background: var(--panel-bg); font-size: 13px; color: var(--text-dim);
+  }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
+  .bar-row .track { flex: 1; background: #e6e6e3; border-radius: 4px; height: 10px; overflow: hidden; }
+  .bar-row .fill { height: 100%; background: var(--umbc-black); }
+  .bar-row .fill.gold { background: var(--umbc-gold); }
+
+  .step-nav {
+    display: flex; justify-content: space-between; margin-top: 24px;
+  }
+  .step-nav button {
+    padding: 8px 14px; border: 1px solid var(--border); background: #fff;
+    border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .step-nav button:hover { border-color: var(--umbc-gold); }
+</style>
+</head>
+<body>
+
+<div class="topbar">UMBC <span>Retriever Essentials — Dashboard Prototype</span></div>
+
+<!-- Nav bar: one button per screen. Clicking a button shows that screen below. -->
+<div class="navbar" id="navbar">
+  <button data-screen="login" class="active">1. Login</button>
+  <button data-screen="empty">2. Empty state</button>
+  <button data-screen="upload">3. Upload</button>
+  <button data-screen="rejected">4a. Rejected</button>
+  <button data-screen="success">4b. Success</button>
+  <button data-screen="loading">5. Loading</button>
+  <button data-screen="dashboard">6. Dashboard</button>
+  <button data-screen="enhanced">7. Enhanced</button>
+</div>
+
+<div class="stage">
+
+  <!-- Screen 1: Login -->
+  <div class="screen active" id="screen-login">
+    <div class="screen-label">Screen 01</div>
+    <div class="screen-title">Login</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">RE</span> Retriever Essentials — Impact dashboard</div>
+      <div class="mock-body">
+        <div class="field"><label>Email</label><input placeholder="name@umbc.edu"></div>
+        <div class="field"><label>Password</label><input type="password" placeholder="••••••••"></div>
+        <button class="btn-gold">Sign in</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 2: Empty state -->
+  <div class="screen" id="screen-empty">
+    <div class="screen-label">Screen 02</div>
+    <div class="screen-title">Empty state</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">DS</span> Dean of Students — Impact dashboard</div>
+      <div class="mock-body">
+        <div class="empty-state">
+          <div class="icon">📊</div>
+          <b>No data yet</b><br>
+          Charts appear once a department uploads its first CSV.
+          <div style="margin-top:16px;"><button class="btn-gold" style="width:auto; padding:10px 20px;">Upload data</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 3: Upload -->
+  <div class="screen" id="screen-upload">
+    <div class="screen-label">Screen 03</div>
+    <div class="screen-title">Upload</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">RE</span> Upload data</div>
+      <div class="mock-body">
+        <div class="filepill">📄 september_intake.csv</div>
+        <button class="btn-gold">Upload</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 4a: Rejected -->
+  <div class="screen" id="screen-rejected">
+    <div class="screen-label">Screen 04a</div>
+    <div class="screen-title">Upload rejected — PII detected</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">RE</span> Upload data</div>
+      <div class="mock-body">
+        <div class="filepill">📄 september_intake.csv</div>
+        <div class="box-error">
+          <b>Upload rejected</b><br>
+          File contains a "Student Name" column. Remove personal identifiers and re-upload.
+        </div>
+        <button class="btn-gold" style="margin-top:16px;">Choose a different file</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 4b: Success -->
+  <div class="screen" id="screen-success">
+    <div class="screen-label">Screen 04b</div>
+    <div class="screen-title">Upload succeeded</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">RE</span> Upload data</div>
+      <div class="mock-body">
+        <div class="filepill">📄 september_summary.csv<br><span style="color:#999;">Department, Date, Service Type, Count, Food Weight</span></div>
+        <div class="box-success">
+          <b>✓ 42 rows uploaded</b><br>
+          All rows passed validation. Dashboard updated.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 5: Loading -->
+  <div class="screen" id="screen-loading">
+    <div class="screen-label">Screen 05</div>
+    <div class="screen-title">Loading</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">DS</span> Dean of Students — Impact dashboard</div>
+      <div class="mock-body">
+        <div class="loading-banner"><div class="spinner"></div> Updating charts for the selected filters…</div>
+        <div class="cards-row">
+          <div class="skeleton" style="flex:1;"></div>
+          <div class="skeleton" style="flex:1;"></div>
+          <div class="skeleton" style="flex:1;"></div>
+        </div>
+        <div class="skeleton" style="height:160px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 6: Dashboard (core) -->
+  <div class="screen" id="screen-dashboard">
+    <div class="screen-label">Screen 06</div>
+    <div class="screen-title">Dashboard (core)</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">DS</span> Dean of Students — Impact dashboard</div>
+      <div class="mock-body">
+        <div class="filters" id="timeFilters">
+          <button data-range="week">Week</button>
+          <button data-range="month">Month</button>
+          <button data-range="semester" class="on">Semester</button>
+          <button data-range="year">Year</button>
+        </div>
+        <div class="cards-row">
+          <div class="card-stat"><div class="label">Students served</div><div class="value">1,284</div></div>
+          <div class="card-stat"><div class="label">Food distributed</div><div class="value">6,120 lbs</div></div>
+          <div class="card-stat"><div class="label">Departments reporting</div><div class="value">2 / 2</div></div>
+        </div>
+        <div class="chart-placeholder" style="margin-bottom:16px;">📈 Monthly students served (line trend) — Aug → Dec</div>
+        <div class="chart-placeholder">
+          Service type comparison
+          <div class="bar-row"><span style="width:70px;">Food Pantry</span><div class="track"><div class="fill" style="width:85%;"></div></div></div>
+          <div class="bar-row"><span style="width:70px;">SNAP</span><div class="track"><div class="fill gold" style="width:50%;"></div></div></div>
+          <div class="bar-row"><span style="width:70px;">Save-a-Swipe</span><div class="track"><div class="fill" style="width:35%;"></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen 7: Dashboard (enhanced) - bonus features: export, timestamp, compare-to-last-period -->
+  <div class="screen" id="screen-enhanced">
+    <div class="screen-label">Screen 07 · Bonus, not v1 required</div>
+    <div class="screen-title">Dashboard (enhanced)</div>
+    <div class="mock">
+      <div class="mock-header"><span class="badge">DS</span> Dean of Students — Impact dashboard</div>
+      <div class="mock-body">
+
+        <!-- 7c: Compare to last period + 7a: Export -->
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+          <label style="font-size:13px; display:flex; align-items:center; gap:6px;">
+            <input type="checkbox" id="compareCheck"> Compare to last period
+          </label>
+          <button class="btn-gold" style="width:auto; padding:8px 16px; margin-top:0;">⬇ Export</button>
+        </div>
+
+        <!-- 7b: Last-updated timestamp -->
+        <div style="font-size:12px; color:var(--text-dim); margin-bottom:14px;">Data as of Sept 2, 2026, 9:00 AM</div>
+
+        <div class="filters" id="timeFiltersEnhanced">
+          <button data-range="week">Week</button>
+          <button data-range="month">Month</button>
+          <button data-range="semester" class="on">Semester</button>
+          <button data-range="year">Year</button>
+        </div>
+        <div class="cards-row">
+          <div class="card-stat"><div class="label">Students served</div><div class="value">1,284</div><div id="compareStudents" style="font-size:11px; color:var(--green); display:none;">↑ 8% vs last period</div></div>
+          <div class="card-stat"><div class="label">Food distributed</div><div class="value">6,120 lbs</div><div id="compareFood" style="font-size:11px; color:var(--green); display:none;">↑ 5% vs last period</div></div>
+          <div class="card-stat"><div class="label">Departments reporting</div><div class="value">2 / 2</div></div>
+        </div>
+        <div class="chart-placeholder">📈 Monthly students served — Aug → Dec</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prev / Next buttons to step through the flow in order -->
+  <div class="step-nav">
+    <button id="prevBtn">← Previous</button>
+    <button id="nextBtn">Next →</button>
+  </div>
+
+</div>
+
+<script>
+// Order of screens for the Prev/Next buttons, matching the flow: 1 → 2/3 → 4a or 4b → 5 → 6
+const order = ["login", "empty", "upload", "rejected", "success", "loading", "dashboard", "enhanced"];
+let current = 0;
+
+const navButtons = document.querySelectorAll("#navbar button");
+const screens = document.querySelectorAll(".screen");
+
+function showScreen(name) {
+  // hide every screen, then show only the one matching "name"
+  screens.forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-" + name).classList.add("active");
+
+  // update which nav button looks "active" (highlighted)
+  navButtons.forEach(b => b.classList.toggle("active", b.dataset.screen === name));
+
+  current = order.indexOf(name);
+}
+
+// clicking a nav button jumps straight to that screen
+navButtons.forEach(btn => {
+  btn.addEventListener("click", () => showScreen(btn.dataset.screen));
+});
+
+// Time range filter buttons (Week/Month/Semester/Year) on the Dashboard screen.
+// This is a static prototype, so clicking just switches which button looks selected -
+// it doesn't recalculate real numbers, since there's no real data behind it yet.
+const timeButtons = document.querySelectorAll("#timeFilters button");
+timeButtons.forEach(btn => {
+  btn.addEventListener("click", () => {
+    timeButtons.forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+  });
+});
+
+// Same filter behavior on the enhanced dashboard's row of buttons
+const timeButtonsEnhanced = document.querySelectorAll("#timeFiltersEnhanced button");
+timeButtonsEnhanced.forEach(btn => {
+  btn.addEventListener("click", () => {
+    timeButtonsEnhanced.forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+  });
+});
+
+// 7c: "Compare to last period" checkbox - toggling it shows/hides the
+// green "vs last period" text under each summary card
+const compareCheck = document.getElementById("compareCheck");
+compareCheck.addEventListener("change", () => {
+  const show = compareCheck.checked ? "block" : "none";
+  document.getElementById("compareStudents").style.display = show;
+  document.getElementById("compareFood").style.display = show;
+});
+
+// Prev/Next step through the screens in flow order
+document.getElementById("nextBtn").addEventListener("click", () => {
+  current = Math.min(current + 1, order.length - 1);
+  showScreen(order[current]);
+});
+document.getElementById("prevBtn").addEventListener("click", () => {
+  current = Math.max(current - 1, 0);
+  showScreen(order[current]);
+});
+</script>
+
+</body>
+</html>

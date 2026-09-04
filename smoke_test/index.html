@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Retriever Essentials — Smoke Test</title>
+<style>
+  /* Color variables matching UMBC's site: black header, gold accent, white background */
+  :root {
+    --umbc-black: #1a1a1a;
+    --umbc-gold: #ffc72c;
+    --bg: #ffffff;
+    --panel-bg: #f7f7f5;
+    --border: #d9d9d6;
+    --text: #1a1a1a;
+    --text-dim: #5a5a58;
+    --green: #2e7d42;
+    --green-bg: #eaf6ec;
+    --red: #b3261e;
+    --red-bg: #fbeceb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* Top black bar with gold underline, like the UMBC site header */
+  .topbar {
+    background: var(--umbc-black);
+    color: #fff;
+    padding: 16px 32px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.02em;
+  }
+  .topbar span { color: var(--umbc-gold); }
+  .goldbar { height: 4px; background: var(--umbc-gold); }
+
+  .wrap {
+    max-width: 560px;
+    margin: 48px auto;
+    padding: 0 20px;
+  }
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 14px;
+    margin: 0 0 28px;
+  }
+  .card {
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 28px;
+  }
+
+  /* The box where you drag or click to choose a CSV file */
+  .drop {
+    border: 1.5px dashed #b8b8b4;
+    border-radius: 6px;
+    padding: 28px;
+    text-align: center;
+    cursor: pointer;
+    background: #fff;
+    transition: border-color 0.15s ease;
+  }
+  .drop:hover, .drop.drag {
+    border-color: var(--umbc-gold);
+  }
+  .drop input { display: none; } /* real file input is hidden, the styled box triggers it */
+  .drop-label {
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .drop-label b { color: var(--text); }
+  .filename {
+    margin-top: 14px;
+    font-size: 13px;
+    color: #8a6d00;
+    word-break: break-all;
+  }
+
+  /* Main upload button */
+  button.send {
+    width: 100%;
+    margin-top: 18px;
+    padding: 12px;
+    border: none;
+    border-radius: 6px;
+    background: var(--umbc-gold);
+    color: #1a1a1a;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button.send:disabled {
+    background: #eaddb0;
+    color: #9c9c98;
+    cursor: not-allowed;
+  }
+
+  /* Box that shows the success/error message after upload */
+  .result {
+    margin-top: 20px;
+    padding: 14px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+    display: none; /* hidden until we get a real result back */
+  }
+  .result.show { display: block; }
+  .result.success { background: var(--green-bg); border: 1px solid #b7dcbe; color: var(--green); }
+  .result.error { background: var(--red-bg); border: 1px solid #eec3c0; color: var(--red); }
+  .result .head { font-weight: 700; margin-bottom: 4px; }
+
+  .divider { border-top: 1px solid var(--border); margin: 28px 0 20px; }
+
+  .quick label, .checklist label {
+    display: block;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .quick-row { display: flex; gap: 10px; }
+  .quick-row button {
+    flex: 1;
+    padding: 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .quick-row button:hover { border-color: var(--umbc-gold); background: #fffaeb; }
+
+  /* Checklist at the bottom - dots turn green/red as tests run */
+  .checklist { margin-top: 20px; }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    font-size: 13px;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+  }
+  .check-item:last-child { border-bottom: none; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #c9c9c5; flex-shrink: 0; /* gray = not tested yet */
+  }
+  .dot.pass { background: var(--green); }
+  .dot.fail { background: var(--red); }
+</style>
+</head>
+<body>
+
+<!-- Header bar, styled to look like the UMBC website -->
+<div class="topbar">UMBC <span>Retriever Essentials</span></div>
+<div class="goldbar"></div>
+
+<div class="wrap">
+  <h2 style="margin-bottom:4px;">Dashboard Smoke Test</h2>
+  <div class="subtitle">Upload a CSV to check it against the backend at 127.0.0.1:5000</div>
+
+  <div class="card">
+
+    <!-- Drag-and-drop / click-to-browse file picker -->
+    <div class="drop" id="dropZone">
+      <input type="file" id="fileInput" accept=".csv">
+      <div class="drop-label"><b>Click to choose a file</b><br>or drag a CSV here</div>
+      <div class="filename" id="filename"></div>
+    </div>
+
+    <button class="send" id="sendBtn" disabled>Upload CSV</button>
+
+    <!-- Filled in by JavaScript after we hear back from the backend -->
+    <div class="result" id="result">
+      <div class="head" id="resultHead"></div>
+      <div id="resultBody"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Shortcut buttons so you don't have to browse for files manually -->
+    <div class="quick">
+      <label>Or run a saved test file</label>
+      <div class="quick-row">
+        <button id="btnValid">Valid CSV</button>
+        <button id="btnPii">PII CSV</button>
+      </div>
+    </div>
+
+    <!-- Live checklist - dots go green/red as each check passes or fails -->
+    <div class="checklist">
+      <label>Checklist</label>
+      <div class="check-item"><div class="dot" id="dot-health"></div> Backend is reachable</div>
+      <div class="check-item"><div class="dot" id="dot-good"></div> Clean CSV uploads successfully</div>
+      <div class="check-item"><div class="dot" id="dot-bad"></div> PII CSV gets rejected</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Where our Flask backend is running (must match app.py's port)
+const API = "http://127.0.0.1:5000";
+
+const fileInput = document.getElementById("fileInput");
+const dropZone = document.getElementById("dropZone");
+const filenameEl = document.getElementById("filename");
+const sendBtn = document.getElementById("sendBtn");
+const result = document.getElementById("result");
+const resultHead = document.getElementById("resultHead");
+const resultBody = document.getElementById("resultBody");
+
+let selectedFile = null; // holds whatever file the user picked, until they click Upload
+
+// Clicking the drop zone opens the normal file picker
+dropZone.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", e => setFile(e.target.files[0]));
+
+// Support dragging a file directly onto the box
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag");
+  setFile(e.dataTransfer.files[0]);
+});
+
+// Remember the chosen file and turn on the Upload button
+function setFile(file) {
+  if (!file) return;
+  selectedFile = file;
+  filenameEl.textContent = file.name;
+  sendBtn.disabled = false;
+}
+
+sendBtn.addEventListener("click", () => {
+  if (selectedFile) uploadFile(selectedFile);
+});
+
+// Sends the file to the backend's /upload endpoint and shows what comes back
+async function uploadFile(file) {
+  sendBtn.disabled = true;
+  sendBtn.textContent = "Uploading...";
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch(`${API}/upload`, { method: "POST", body: formData });
+    const data = await res.json();
+    showResult(res.ok, data);
+
+    // Update the checklist dots based on what happened
+    setDot("dot-health", true); // if we got any response, the backend is reachable
+    if (res.ok) {
+      setDot("dot-good", true); // clean file uploaded successfully
+    } else if (data.reason && data.reason.toLowerCase().includes("column")) {
+      setDot("dot-bad", true); // PII file was correctly rejected
+    }
+  } catch (err) {
+    // fetch throws if the backend isn't running at all
+    showResult(false, { reason: "Could not reach the backend. Is app.py running?" });
+    setDot("dot-health", false);
+  }
+
+  sendBtn.disabled = false;
+  sendBtn.textContent = "Upload CSV";
+}
+
+// Displays the green success box or red error box with the backend's message
+function showResult(ok, data) {
+  result.className = "result show " + (ok ? "success" : "error");
+  resultHead.textContent = ok ? "Upload succeeded" : "Upload rejected";
+  resultBody.textContent = ok
+    ? `${data.rows_uploaded} rows uploaded.`
+    : (data.reason || data.error || "Unknown error");
+}
+
+// Turns one checklist dot green (pass) or red (fail)
+function setDot(id, pass) {
+  const el = document.getElementById(id);
+  el.className = "dot " + (pass ? "pass" : "fail");
+}
+
+// Quick-test buttons: fetch the sample CSV files sitting next to this HTML page
+// and run them through the same upload function, so you don't need Postman
+document.getElementById("btnValid").addEventListener("click", () => runSample("smoke_test_valid.csv"));
+document.getElementById("btnPii").addEventListener("click", () => runSample("smoke_test_invalid_pii.csv"));
+
+async function runSample(name) {
+  try {
+    const res = await fetch(name);
+    const blob = await res.blob();
+    const file = new File([blob], name, { type: "text/csv" });
+    uploadFile(file);
+  } catch (err) {
+    showResult(false, { reason: `Could not find ${name} next to this page.` });
+  }
+}
+
+// As soon as the page loads, ping the backend's health check endpoint
+// so the "Backend is reachable" dot is already accurate before any upload
+fetch(`${API}/`).then(r => r.ok && setDot("dot-health", true)).catch(() => setDot("dot-health", false));
+</script>
+
+</body>
+</html>
