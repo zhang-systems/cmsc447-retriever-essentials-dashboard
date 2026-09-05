@@ -8,11 +8,23 @@ A dashboard for UMBC's Dean of Students office to view service data from departm
 
 ---
 
-## How to view
+## Live demo
+
+**Prototype (no setup needed):** https://cmsc447-retriever-essentials-dashboard-1.onrender.com/
+
+Click through all 7 screens right in the browser. Upload and Dashboard are wired to the real backend hosted at Render — try uploading a CSV and it will actually validate, store, and reflect real numbers on the dashboard.
+
+**Backend API:** https://cmsc447-retriever-essentials-dashboard.onrender.com
+
+Note: this is a free Render instance, so it may take 30–60 seconds to wake up if it's been idle. If the prototype's Upload or Dashboard seem stuck the first time, wait a moment and try again.
+
+---
+
+## How to view locally
 
 **Smoke test:** Download `smoke_test/index.html`, double-click to open in browser.
 
-**Prototype:** Download `prototype/index.html`, double-click to open in browser.
+**Prototype:** Download `prototype/index.html`, double-click to open in browser. By default it's already pointed at the live Render backend above, so it works without running anything locally.
 
 ---
 
@@ -33,7 +45,7 @@ The backend accepts a CSV upload, checks it for student names/IDs (FERPA protect
 
 **Required CSV columns:** `Department, Date, Service Type, Count, Food Weight`
 
-### Setup
+### Setup (running the backend locally, for development)
 
 ```
 cd backend
@@ -42,6 +54,8 @@ python app.py
 ```
 
 Server runs at `http://127.0.0.1:5000`. Visit that address in a browser — you should see `{"status": "ok"}`.
+
+To point `prototype/index.html` at your local backend instead of the live Render one, change the `API_BASE` line near the bottom of the file's `<script>` section to `http://127.0.0.1:5000`.
 
 ### Endpoints
 
@@ -77,8 +91,7 @@ A clickable walkthrough of the full dashboard design — all 7 screens from logi
 
 ### How to use
 
-1. Start the backend first (`cd backend && python app.py`) — it must be running at `http://127.0.0.1:5000`
-2. Open `prototype/index.html` in a browser. Use the nav bar or the Previous/Next buttons to move through the screens:
+1. Open `prototype/index.html` in a browser, or just visit the [live demo link](https://cmsc447-retriever-essentials-dashboard-1.onrender.com/) above. Use the nav bar or the Previous/Next buttons to move through the screens:
 
 1. Login
 2. Empty state
