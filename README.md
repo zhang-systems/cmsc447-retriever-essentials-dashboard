@@ -77,18 +77,19 @@ A clickable walkthrough of the full dashboard design — all 7 screens from logi
 
 ### How to use
 
-Open `prototype/index.html` in a browser. Use the nav bar or the Previous/Next buttons to move through the screens:
+1. Start the backend first (`cd backend && python app.py`) — it must be running at `http://127.0.0.1:5000`
+2. Open `prototype/index.html` in a browser. Use the nav bar or the Previous/Next buttons to move through the screens:
 
 1. Login
 2. Empty state
-3. Upload
-4a. Upload rejected (PII detected)
-4b. Upload success
+3. Upload — **real**, calls `POST /upload` on the backend
+4a. Upload rejected (PII detected) — shows the backend's real error message
+4b. Upload success — shows the backend's real row count
 5. Loading
-6. Dashboard (core) — filters, summary cards, charts
-7. Dashboard (enhanced) — export, timestamp, compare-to-last-period *(bonus, not required for v1)*
+6. Dashboard (core) — **real**, calls `GET /data?department=all` and computes totals/chart bars from actual uploaded rows
+7. Dashboard (enhanced) — export, timestamp, compare-to-last-period *(bonus, not required for v1, still static)*
 
-This is a static mockup for demos and presentations — it isn't connected to the backend.
+This is the project skeleton: all 7 screens exist and are wired together, and Upload + Dashboard are connected to the real Flask backend. Login, Empty state, Loading, and the enhanced dashboard extras are still static placeholders — real logic for those comes in later sprints.
 
 ---
 

@@ -1,9 +1,37 @@
 <!DOCTYPE html>
 <html lang="en">
+<!--
+  ============================================================
+  RETRIEVER ESSENTIALS DASHBOARD — PROTOTYPE / SKELETON
+  ============================================================
+  What this file is:
+  A single HTML page containing all 7 UI screens for the project.
+  Only one screen is visible at a time — clicking nav buttons or
+  Prev/Next swaps which <div class="screen"> is shown.
+
+  What's REAL vs STATIC right now:
+  - Screen 3 (Upload)     -> REAL. Sends the file to the Flask backend.
+  - Screen 4a (Rejected)  -> REAL. Shows the backend's actual error.
+  - Screen 4b (Success)   -> REAL. Shows the backend's actual row count.
+  - Screen 6 (Dashboard)  -> REAL. Pulls totals from the backend's /data endpoint.
+  - Screens 1, 2, 5, 7    -> STATIC placeholders. No backend logic behind
+                             them yet. Fine for a skeleton; wire these up
+                             in a later sprint.
+
+  Requirement: the Flask backend (backend/app.py) must be running at
+  http://127.0.0.1:5000 before Upload or Dashboard will work. Everything
+  else (Login, Empty state, Loading, Enhanced dashboard) still renders
+  fine even with the backend off, since it's static.
+
+  All the real backend-connection code lives in one place: the
+  <script> block at the bottom, under "REAL BACKEND CONNECTION".
+  ============================================================
+-->
 <head>
 <meta charset="UTF-8">
 <title>Retriever Essentials — Prototype Walkthrough</title>
 <style>
+  /* ---------- Color palette (UMBC black + gold) ---------- */
   :root {
     --umbc-black: #1a1a1a;
     --umbc-gold: #ffc72c;
@@ -201,7 +229,9 @@
 
 <div class="stage">
 
-  <!-- Screen 1: Login -->
+  <!-- ============================================================
+       SCREEN 1: Login — STATIC placeholder. No auth logic yet.
+       ============================================================ -->
   <div class="screen active" id="screen-login">
     <div class="screen-label">Screen 01</div>
     <div class="screen-title">Login</div>
@@ -215,7 +245,9 @@
     </div>
   </div>
 
-  <!-- Screen 2: Empty state -->
+  <!-- ============================================================
+       SCREEN 2: Empty state — STATIC placeholder.
+       ============================================================ -->
   <div class="screen" id="screen-empty">
     <div class="screen-label">Screen 02</div>
     <div class="screen-title">Empty state</div>
@@ -232,52 +264,74 @@
     </div>
   </div>
 
-  <!-- Screen 3: Upload -->
+  <!-- ============================================================
+       SCREEN 3: Upload — REAL.
+       The "Upload" button below is wired near the bottom of this file
+       (search for "realUploadBtn") to POST the chosen file to
+       http://127.0.0.1:5000/upload. Based on the response it jumps
+       to Screen 4a (rejected) or Screen 4b (success) automatically.
+       ============================================================ -->
   <div class="screen" id="screen-upload">
     <div class="screen-label">Screen 03</div>
     <div class="screen-title">Upload</div>
     <div class="mock">
       <div class="mock-header"><span class="badge">RE</span> Upload data</div>
       <div class="mock-body">
-        <div class="filepill">📄 september_intake.csv</div>
-        <button class="btn-gold">Upload</button>
+        <input type="file" id="csvFileInput" accept=".csv" style="margin-bottom:12px; width:100%;">
+        <button class="btn-gold" id="realUploadBtn">Upload</button>
+        <div id="uploadStatusMsg" style="font-size:13px; color:var(--text-dim); margin-top:10px;"></div>
       </div>
     </div>
   </div>
 
-  <!-- Screen 4a: Rejected -->
+  <!-- ============================================================
+       SCREEN 4a: Rejected — REAL.
+       #rejectedFileName and #rejectedReason get filled in with the
+       backend's actual filename and error message by the upload
+       handler script (they start with placeholder text here, but
+       that text is always overwritten before this screen is shown).
+       ============================================================ -->
   <div class="screen" id="screen-rejected">
     <div class="screen-label">Screen 04a</div>
     <div class="screen-title">Upload rejected — PII detected</div>
     <div class="mock">
       <div class="mock-header"><span class="badge">RE</span> Upload data</div>
       <div class="mock-body">
-        <div class="filepill">📄 september_intake.csv</div>
+        <div class="filepill" id="rejectedFileName">📄 file.csv</div>
         <div class="box-error">
           <b>Upload rejected</b><br>
-          File contains a "Student Name" column. Remove personal identifiers and re-upload.
+          <span id="rejectedReason">File contains a "Student Name" column. Remove personal identifiers and re-upload.</span>
         </div>
-        <button class="btn-gold" style="margin-top:16px;">Choose a different file</button>
+        <button class="btn-gold" style="margin-top:16px;" onclick="showScreen('upload')">Choose a different file</button>
       </div>
     </div>
   </div>
 
-  <!-- Screen 4b: Success -->
+  <!-- ============================================================
+       SCREEN 4b: Success — REAL.
+       #successFileName and #successRowCount are filled in with the
+       real filename and the real row count the backend reports.
+       ============================================================ -->
   <div class="screen" id="screen-success">
     <div class="screen-label">Screen 04b</div>
     <div class="screen-title">Upload succeeded</div>
     <div class="mock">
       <div class="mock-header"><span class="badge">RE</span> Upload data</div>
       <div class="mock-body">
-        <div class="filepill">📄 september_summary.csv<br><span style="color:#999;">Department, Date, Service Type, Count, Food Weight</span></div>
+        <div class="filepill" id="successFileName">📄 file.csv<br><span style="color:#999;">Department, Date, Service Type, Count, Food Weight</span></div>
         <div class="box-success">
-          <b>✓ 42 rows uploaded</b><br>
+          <b id="successRowCount">✓ rows uploaded</b><br>
           All rows passed validation. Dashboard updated.
         </div>
       </div>
     </div>
   </div>
 
+  <!-- ============================================================
+       SCREEN 5: Loading — STATIC, but genuinely used: shown briefly
+       while the real Upload request in Screen 3 is waiting on the
+       backend's response.
+       ============================================================ -->
   <!-- Screen 5: Loading -->
   <div class="screen" id="screen-loading">
     <div class="screen-label">Screen 05</div>
@@ -296,7 +350,19 @@
     </div>
   </div>
 
-  <!-- Screen 6: Dashboard (core) -->
+  <!-- ============================================================
+       SCREEN 6: Dashboard (core) — REAL.
+       On page load, and whenever "Refresh from backend" is clicked,
+       loadDashboardData() (defined in the script below) calls
+       GET /data?department=all and fills in:
+         #statStudents, #statFood, #statDepts   -> the 3 summary cards
+         #serviceCompareRows                    -> the bar chart rows
+         #realChartPlaceholder                  -> record count text
+       NOTE: the Week/Month/Semester/Year buttons below only change
+       which button looks selected — they do not yet filter the data
+       sent to the backend. That's a follow-up task, not part of the
+       skeleton.
+       ============================================================ -->
   <div class="screen" id="screen-dashboard">
     <div class="screen-label">Screen 06</div>
     <div class="screen-title">Dashboard (core)</div>
@@ -309,22 +375,26 @@
           <button data-range="semester" class="on">Semester</button>
           <button data-range="year">Year</button>
         </div>
-        <div class="cards-row">
-          <div class="card-stat"><div class="label">Students served</div><div class="value">1,284</div></div>
-          <div class="card-stat"><div class="label">Food distributed</div><div class="value">6,120 lbs</div></div>
-          <div class="card-stat"><div class="label">Departments reporting</div><div class="value">2 / 2</div></div>
+        <div class="cards-row" id="dashboardCards">
+          <div class="card-stat"><div class="label">Students served</div><div class="value" id="statStudents">–</div></div>
+          <div class="card-stat"><div class="label">Food distributed</div><div class="value" id="statFood">–</div></div>
+          <div class="card-stat"><div class="label">Departments reporting</div><div class="value" id="statDepts">–</div></div>
         </div>
-        <div class="chart-placeholder" style="margin-bottom:16px;">📈 Monthly students served (line trend) — Aug → Dec</div>
-        <div class="chart-placeholder">
+        <div class="chart-placeholder" style="margin-bottom:16px;" id="realChartPlaceholder">📈 Monthly students served (line trend) — loading real data…</div>
+        <div class="chart-placeholder" id="realServiceCompare">
           Service type comparison
-          <div class="bar-row"><span style="width:70px;">Food Pantry</span><div class="track"><div class="fill" style="width:85%;"></div></div></div>
-          <div class="bar-row"><span style="width:70px;">SNAP</span><div class="track"><div class="fill gold" style="width:50%;"></div></div></div>
-          <div class="bar-row"><span style="width:70px;">Save-a-Swipe</span><div class="track"><div class="fill" style="width:35%;"></div></div></div>
+          <div id="serviceCompareRows">Loading…</div>
         </div>
+        <button class="btn-gold" style="margin-top:14px;" onclick="loadDashboardData()">↻ Refresh from backend</button>
       </div>
     </div>
   </div>
 
+  <!-- ============================================================
+       SCREEN 7: Dashboard (enhanced) — STATIC, bonus/not-v1-required.
+       Export, timestamp, and compare-to-last-period are all mockup —
+       none of them call the backend yet. Numbers here are hardcoded.
+       ============================================================ -->
   <!-- Screen 7: Dashboard (enhanced) - bonus features: export, timestamp, compare-to-last-period -->
   <div class="screen" id="screen-enhanced">
     <div class="screen-label">Screen 07 · Bonus, not v1 required</div>
@@ -369,6 +439,11 @@
 </div>
 
 <script>
+// ============================================================
+// UI-ONLY STATE (no network calls in this section)
+// Controls which screen is visible, and cosmetic toggles like
+// filter-button highlighting and the compare checkbox.
+// ============================================================
 // Order of screens for the Prev/Next buttons, matching the flow: 1 → 2/3 → 4a or 4b → 5 → 6
 const order = ["login", "empty", "upload", "rejected", "success", "loading", "dashboard", "enhanced"];
 let current = 0;
@@ -420,6 +495,122 @@ compareCheck.addEventListener("change", () => {
   document.getElementById("compareStudents").style.display = show;
   document.getElementById("compareFood").style.display = show;
 });
+
+// ============================================================
+// REAL BACKEND CONNECTION
+// Everything below this line talks to the Flask backend at API_BASE.
+// Everything above this line (nav, filter buttons, compare checkbox)
+// is just UI state and does not touch the network.
+// ============================================================
+const API_BASE = "http://127.0.0.1:5000";
+
+// --- Screen 3 (Upload): send the chosen file to POST /upload,
+//     then route to Screen 4a or 4b based on the real response. ---
+document.getElementById("realUploadBtn").addEventListener("click", async () => {
+  const fileInput = document.getElementById("csvFileInput");
+  const statusMsg = document.getElementById("uploadStatusMsg");
+
+  if (!fileInput.files.length) {
+    statusMsg.textContent = "Choose a CSV file first.";
+    return;
+  }
+
+  const file = fileInput.files[0];
+  const formData = new FormData();
+  formData.append("file", file); // backend expects the form field named "file"
+
+  statusMsg.textContent = "Uploading…";
+  showScreen("loading"); // reuse the existing loading screen while we wait
+
+  try {
+    const res = await fetch(`${API_BASE}/upload`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      // Backend accepted the file -> fill Screen 4b with real values, then show it
+      document.getElementById("successFileName").innerHTML =
+        `📄 ${file.name}<br><span style="color:#999;">Department, Date, Service Type, Count, Food Weight</span>`;
+      document.getElementById("successRowCount").textContent =
+        `✓ ${data.rows_uploaded ?? data.rows ?? data.row_count ?? "?"} rows uploaded`;
+      showScreen("success");
+    } else {
+      // Backend rejected the file -> fill Screen 4a with the real reason, then show it.
+      // Different backend implementations may name the error field differently,
+      // so we try the common names before falling back to a generic message.
+      document.getElementById("rejectedFileName").textContent = `📄 ${file.name}`;
+      document.getElementById("rejectedReason").textContent =
+        data.error || data.message || data.reason || data.detail || data.msg ||
+        JSON.stringify(data) || "Upload rejected by the server.";
+      showScreen("rejected");
+    }
+  } catch (err) {
+    // fetch() itself threw — backend isn't running, wrong port, CORS, network issue, etc.
+    document.getElementById("rejectedFileName").textContent = `📄 ${file.name}`;
+    document.getElementById("rejectedReason").textContent =
+      "Could not reach the backend at " + API_BASE + ". Is app.py running?";
+    showScreen("rejected");
+  }
+});
+
+// --- Screen 6 (Dashboard): pull real rows from GET /data and
+//     compute the 3 summary numbers + service-type bar chart. ---
+async function loadDashboardData() {
+  // show a loading state in each stat while we wait for the response
+  document.getElementById("statStudents").textContent = "…";
+  document.getElementById("statFood").textContent = "…";
+  document.getElementById("statDepts").textContent = "…";
+
+  try {
+    const res = await fetch(`${API_BASE}/data?department=all`);
+    const rows = await res.json();
+
+    // Accept either a bare array response, or { data: [...] } — depends on
+    // how the backend team ends up shaping the response.
+    const records = Array.isArray(rows) ? rows : (rows.data || []);
+
+    // Add up the columns we care about across every returned row
+    const totalStudents = records.reduce((sum, r) => sum + (Number(r.Count) || 0), 0);
+    const totalFood = records.reduce((sum, r) => sum + (Number(r["Food Weight"]) || 0), 0);
+    const depts = new Set(records.map(r => r.Department)).size;
+
+    document.getElementById("statStudents").textContent = totalStudents.toLocaleString();
+    document.getElementById("statFood").textContent = totalFood.toLocaleString() + " lbs";
+    document.getElementById("statDepts").textContent = depts + " reporting";
+
+    // Group counts by Service Type so the bar chart reflects real proportions,
+    // instead of the hardcoded 85% / 50% / 35% bars from the original mockup.
+    const byType = {};
+    records.forEach(r => {
+      const type = r["Service Type"] || "Unknown";
+      byType[type] = (byType[type] || 0) + (Number(r.Count) || 0);
+    });
+    const maxVal = Math.max(1, ...Object.values(byType)); // avoid divide-by-zero
+    const rowsHtml = Object.entries(byType).map(([type, val]) => `
+      <div class="bar-row">
+        <span style="width:90px;">${type}</span>
+        <div class="track"><div class="fill" style="width:${(val / maxVal) * 100}%;"></div></div>
+      </div>
+    `).join("");
+    document.getElementById("serviceCompareRows").innerHTML = rowsHtml || "No data uploaded yet.";
+    document.getElementById("realChartPlaceholder").textContent =
+      records.length ? `📈 ${records.length} records loaded from backend` : "📈 No data yet — upload a CSV first";
+
+  } catch (err) {
+    // Backend unreachable — show a clear offline state instead of stale/fake numbers
+    document.getElementById("statStudents").textContent = "N/A";
+    document.getElementById("statFood").textContent = "N/A";
+    document.getElementById("statDepts").textContent = "backend offline";
+    document.getElementById("serviceCompareRows").textContent =
+      "Could not reach the backend at " + API_BASE + ".";
+  }
+}
+
+// Load real dashboard numbers once as soon as the page opens,
+// so Screen 6 isn't empty the first time someone clicks to it.
+loadDashboardData();
 
 // Prev/Next step through the screens in flow order
 document.getElementById("nextBtn").addEventListener("click", () => {
