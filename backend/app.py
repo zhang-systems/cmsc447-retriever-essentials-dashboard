@@ -195,35 +195,14 @@ def health_check():
 
 # ============================================================
 # TEMPORARY ROUTE: GET /reset-db
-#
-# Why this exists: while testing, we uploaded the same sample CSVs
-# multiple times, so the database filled up with duplicate/mixed
-# test data (multiple departments, inconsistent service type names
-# like "SNAP" vs "SNAP Assistance"). This route wipes that test data
-# so we can start clean with one final, consistent test upload.
-#
-# How to use it: after deploying this version, visit
-#   <your-backend-url>/reset-db
-# once in a browser. You should see {"status": "ok", "message": "Database cleared"}.
-#
-# IMPORTANT — remove before final submission:
-# This route has no password/login check, so anyone who knows the URL
-# could wipe the database. It's fine to keep during development, but
-# delete this whole route (and redeploy) once we're done testing.
+# Visit <your-backend-url>/reset-db once, then delete this route
+# again and redeploy. Do not leave this in the app long-term.
 # ============================================================
 @app.route("/reset-db", methods=["GET"])
 def reset_db():
     conn = sqlite3.connect(DB_PATH)
-
-    # Remove every row from the table, but keep the table itself
-    # (its columns/structure stay the same — only the data is gone).
     conn.execute("DELETE FROM service_records")
-
-    # Reset the auto-increment counter so the next row inserted
-    # starts back at id = 1, instead of continuing from wherever
-    # the old test data left off (e.g. id 64, 65, ...).
     conn.execute("DELETE FROM sqlite_sequence WHERE name='service_records'")
-
     conn.commit()
     conn.close()
     return jsonify({"status": "ok", "message": "Database cleared"})
