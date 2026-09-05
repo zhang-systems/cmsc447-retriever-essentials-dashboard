@@ -7,6 +7,15 @@ What this file does:
 3. Rejects the file if it has any personal info
 4. If clean, saves the rows into a database
 5. Lets the dashboard ask for data (all departments, or just one)
+
+How to run this locally:
+    python app.py
+Then visit http://127.0.0.1:5000 in a browser — you should see {"status": "ok"}.
+
+How this runs when deployed (e.g. on Render):
+Render assigns a random port and expects the app to listen on 0.0.0.0
+at that port, not on 127.0.0.1:5000. See the bottom of this file for
+how we handle both cases with one line of code.
 """
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -15,7 +24,7 @@ import sqlite3
 import os
 
 app = Flask(__name__)
-CORS(app)  # allows the smoke test web page (opened as a local file) to call this API
+CORS(app)  # allows the smoke test web page and prototype (opened as local files) to call this API
 
 # Where our database file lives (same folder as this script)
 DB_PATH = os.path.join(os.path.dirname(__file__), "data.db")
@@ -58,6 +67,15 @@ def contains_pii(columns):
     return None
 
 
+# ============================================================
+# ROUTE: POST /upload
+# Called by the prototype's Upload screen (Screen 3).
+# The frontend sends the raw CSV as multipart form-data under
+# the field name "file". This function decides whether to store
+# it (200 response) or reject it (400 response), and either way
+# the frontend uses this response to decide which screen to show
+# next (4a "Rejected" or 4b "Success").
+# ============================================================
 @app.route("/upload", methods=["POST"])
 def upload_csv():
     """
@@ -76,7 +94,9 @@ def upload_csv():
     except Exception as e:
         return jsonify({"error": f"Could not read CSV: {str(e)}"}), 400
 
-    # Step 1: privacy check - block the file if it has student info
+    # Step 1: privacy check - block the file if it has student info.
+    # This is the FERPA requirement from the SRS made real: a file with
+    # a name/ID/email column never even reaches the database.
     bad_col = contains_pii(df.columns)
     if bad_col:
         return jsonify({
@@ -111,6 +131,24 @@ def upload_csv():
     }), 200
 
 
+# ============================================================
+# ROUTE: GET /data
+# Called by the prototype's Dashboard screen (Screen 6) to load
+# real numbers for the summary cards and the service-type chart.
+#
+# Response shape returned here:
+#   {
+#     "records": [ {id, department, date, service_type, count, food_weight}, ... ],
+#     "summary": {
+#        "students_served": <int>,
+#        "food_distributed_lbs": <float>,
+#        "departments_reporting": <int>
+#     }
+#   }
+# NOTE: the row list is under the "records" key, not "data" — if you're
+# wiring a new frontend to this endpoint, read response.records, not
+# response.data.
+# ============================================================
 @app.route("/data", methods=["GET"])
 def get_data():
     """
@@ -157,4 +195,18 @@ def health_check():
 
 if __name__ == "__main__":
     init_db()  # make sure the database table exists before we start
-    app.run(debug=True, port=5000)
+
+    # ------------------------------------------------------------
+    # Local run vs. deployed run (e.g. Render):
+    # Locally there's no PORT environment variable, so this defaults
+    # to 5000 and behaves exactly like before (127.0.0.1:5000 works
+    # the same as it always did for the smoke test and prototype).
+    #
+    # On Render, the platform sets PORT to whatever it assigns your
+    # service, and expects the app to bind to 0.0.0.0 (not 127.0.0.1)
+    # so it's reachable from outside the container. Without this,
+    # Render's health check can't find an open port and the deploy
+    # fails with "No open ports detected".
+    # ------------------------------------------------------------
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=True)

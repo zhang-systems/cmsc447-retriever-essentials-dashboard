@@ -501,6 +501,10 @@ compareCheck.addEventListener("change", () => {
 // Everything below this line talks to the Flask backend at API_BASE.
 // Everything above this line (nav, filter buttons, compare checkbox)
 // is just UI state and does not touch the network.
+//
+// IMPORTANT: change API_BASE to your Render URL once deployed, e.g.
+//   const API_BASE = "https://cmsc447-retriever-essentials-dashboard.onrender.com";
+// Leave it as the localhost address below while developing locally.
 // ============================================================
 const API_BASE = "http://127.0.0.1:5000";
 
@@ -556,7 +560,12 @@ document.getElementById("realUploadBtn").addEventListener("click", async () => {
 });
 
 // --- Screen 6 (Dashboard): pull real rows from GET /data and
-//     compute the 3 summary numbers + service-type bar chart. ---
+//     compute the 3 summary numbers + service-type bar chart.
+//     Real response shape from backend/app.py:
+//       { records: [{department, date, service_type, count, food_weight}, ...],
+//         summary: {students_served, food_distributed_lbs, departments_reporting} }
+//     Note the lowercase field names below — they match the backend's
+//     database column names, not the CSV's original header text. ---
 async function loadDashboardData() {
   // show a loading state in each stat while we wait for the response
   document.getElementById("statStudents").textContent = "…";
@@ -565,27 +574,27 @@ async function loadDashboardData() {
 
   try {
     const res = await fetch(`${API_BASE}/data?department=all`);
-    const rows = await res.json();
+    const data = await res.json();
 
-    // Accept either a bare array response, or { data: [...] } — depends on
-    // how the backend team ends up shaping the response.
-    const records = Array.isArray(rows) ? rows : (rows.data || []);
+    const records = data.records || [];
+    const summary = data.summary || {};
 
-    // Add up the columns we care about across every returned row
-    const totalStudents = records.reduce((sum, r) => sum + (Number(r.Count) || 0), 0);
-    const totalFood = records.reduce((sum, r) => sum + (Number(r["Food Weight"]) || 0), 0);
-    const depts = new Set(records.map(r => r.Department)).size;
+    // The backend already computes these totals for us in "summary" —
+    // no need to re-sum the raw records ourselves.
+    document.getElementById("statStudents").textContent =
+      (summary.students_served || 0).toLocaleString();
+    document.getElementById("statFood").textContent =
+      (summary.food_distributed_lbs || 0).toLocaleString() + " lbs";
+    document.getElementById("statDepts").textContent =
+      (summary.departments_reporting || 0) + " reporting";
 
-    document.getElementById("statStudents").textContent = totalStudents.toLocaleString();
-    document.getElementById("statFood").textContent = totalFood.toLocaleString() + " lbs";
-    document.getElementById("statDepts").textContent = depts + " reporting";
-
-    // Group counts by Service Type so the bar chart reflects real proportions,
-    // instead of the hardcoded 85% / 50% / 35% bars from the original mockup.
+    // Group counts by service_type (lowercase, matches the DB column name)
+    // so the bar chart reflects real proportions, instead of the
+    // hardcoded 85% / 50% / 35% bars from the original mockup.
     const byType = {};
     records.forEach(r => {
-      const type = r["Service Type"] || "Unknown";
-      byType[type] = (byType[type] || 0) + (Number(r.Count) || 0);
+      const type = r.service_type || "Unknown";
+      byType[type] = (byType[type] || 0) + (Number(r.count) || 0);
     });
     const maxVal = Math.max(1, ...Object.values(byType)); // avoid divide-by-zero
     const rowsHtml = Object.entries(byType).map(([type, val]) => `
