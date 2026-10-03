@@ -1,115 +1,195 @@
-# Retriever Essentials Dashboard
+# Retriever Essentials Dashboard — Sprint 2
 
-CMSC 447 — Software Engineering I, Fall 2026
+**CMSC 447 — Software Engineering I, Fall 2026**  
+**Team 8:** Zheng Zhang · Mustabshirah Musarrat · Darren Ho
 
-A dashboard for UMBC's Dean of Students office to view service data from departments like Retriever Essentials and CARE in one place — upload CSVs, see charts, and filter by time range.
+A centralized staff/admin dashboard for UMBC Retriever Support Services. Sprint 2 moves the project from the Sprint 1 requirements/design prototype into an integrated working dashboard with filtering, visualization, CSV upload, duplicate prevention, history, reporting, search, and access-control demonstration.
 
-**Team:** Zheng Zhang · Mustabshirah Musarrat · Darren Ho
+> **Demo Data Notice:** All dashboard data is synthetic and used for demonstration purposes only. It does not represent actual UMBC student data.
 
----
+## Sprint 1 → Sprint 2
 
-## Live demo
+| Sprint 1 — Foundation | Sprint 2 — Implementation |
+| --- | --- |
+| Requirements and stakeholder expectations | Working integrated dashboard |
+| User stories and epics | Functional filters and KPI calculations |
+| Sample CSV structure | CSV upload and duplicate prevention |
+| Dashboard prototype | Dynamic charts and recent-data table |
+| UML / ER / architecture design | Search, reports, history, and sign-in/out |
+| Initial visualization design | Cross-year data and Year-over-Year comparison |
 
-**Prototype (no setup needed):** https://cmsc447-retriever-essentials-dashboard-1.onrender.com/
+## Sprint 2 Goals
 
-Click through all 7 screens right in the browser. Upload and Dashboard are wired to the real backend hosted at Render — try uploading a CSV and it will actually validate, store, and reflect real numbers on the dashboard.
+- Turn the Sprint 1 dashboard prototype into a functional staff/admin demo.
+- Centralize synthetic service data for Retriever CARE and Essential Needs & Connections.
+- Allow administrators to filter information by date, program, and service type.
+- Calculate dashboard KPIs from the currently filtered records.
+- Support standardized CSV upload while preventing duplicate records.
+- Provide data history, reporting, export, search, and navigation features.
+- Improve usability for nontechnical users through clear labels, charts, tables, and help content.
 
-**Backend API:** https://cmsc447-retriever-essentials-dashboard.onrender.com
+## Implemented Features
 
-Note: this is a free Render instance, so it may take 30–60 seconds to wake up if it's been idle. If the prototype's Upload or Dashboard seem stuck the first time, wait a moment and try again.
+- Staff demo **Sign In / Sign Out**
+- **Search** with clickable navigation and filter actions
+- **Month / Quarter / Year** time views
+- **Start Date / End Date** filtering
+- **Program** and **Service Type** filtering
+- Dynamic KPI cards:
+  - Total Services
+  - Essential Needs
+  - Retriever CARE
+  - Service Types
+- KPI calculation equations displayed on the dashboard
+- Service Type comparison visualization
+- Service Usage Over Time visualization
+- **Year-over-Year Comparison** for the same period across available years
+- Standardized **CSV Upload**
+- **Duplicate Prevention** using `Department + Date + Service Type + Count`
+- **Data History** with import status and actions
+- **Recent Data** table with independent vertical scrolling and sticky header
+- **Reports** with current filter summary and CSV export
+- **Help** and **Settings** pages
+- Included synthetic 2025 and 2026 datasets for demonstration/testing
 
----
+## Dashboard Workflow
 
-## How to view locally
-
-**Smoke test:** Download `smoke_test/index.html`, double-click to open in browser.
-
-**Prototype:** Download `prototype/index.html`, double-click to open in browser. By default it's already pointed at the live Render backend above, so it works without running anything locally.
-
----
-
-## Project structure
-
+```text
+Sign In
+   ↓
+Dashboard Overview
+   ↓
+Select Time / Date / Program / Service Type
+   ↓
+Apply Filters
+   ↓
+KPI Cards + Charts + Recent Data Update
+   ↓
+Upload CSV
+   ↓
+Validate + Check Duplicates
+   ↓
+Data History
+   ↓
+Reports / Export
+   ↓
+Sign Out
 ```
-cmsc447-project/
-├── backend/         Flask API - handles CSV upload, PII checks, and data storage
-├── smoke_test/      Web page to test the backend's upload and validation
-└── prototype/       Clickable walkthrough of all 7 UI screens (no backend needed)
+
+## Sprint 2 User Stories Demonstrated
+
+- **Centralized dashboard:** As an authorized staff member, I want to view service data in one dashboard so that I can understand service activity without accessing multiple systems.
+- **CSV upload:** As an authorized staff member, I want to upload standardized CSV data so that new service records can be added to the dashboard.
+- **Time filtering:** As an administrator, I want to select a time period so that I can analyze service activity for a specific period.
+- **Service comparison:** As a staff member, I want to compare service types so that I can understand differences in service usage.
+- **Trend visualization:** As a staff member, I want to view service usage over time so that I can identify trends.
+- **Reporting:** As an administrator, I want to export the currently filtered data so that I can use it for reporting.
+
+## Testing Performed
+
+Sprint 2 testing focuses on the integrated user workflow:
+
+- Sign-in / sign-out behavior
+- Date, program, and service-type filters
+- KPI calculations after all active filters are applied
+- Month / Quarter / Year views
+- Cross-year data and Year-over-Year comparison
+- Valid CSV upload
+- Duplicate CSV upload and duplicate skipping
+- Data History updates
+- Search result navigation/actions
+- Recent Data scrolling
+- Filtered report export
+
+## Technical Stack
+
+| Component | Technology |
+| --- | --- |
+| Frontend | HTML + CSS + JavaScript |
+| Visualization | Chart.js |
+| Backend / Local Server | Python |
+| Data Input | CSV |
+| Prototype Storage | Browser `localStorage` |
+| Deployment | Render |
+| Project Management | JIRA + GitHub |
+| Communication | Microsoft Teams / Discord |
+
+> **Sprint 2 prototype note:** uploaded records and upload history are currently stored in browser `localStorage`. This is suitable for the Sprint 2 demonstration but is not yet a production persistent database.
+
+## Project Structure
+
+```text
+CMSC447-Retriever-Essentials-Sprint2/
+├── backend/
+│   ├── database/
+│   ├── routes/
+│   └── server/
+│       └── server.py
+├── frontend/
+│   ├── data/
+│   │   ├── umbc_rss_synthetic_12_months_2025.csv
+│   │   └── umbc_rss_synthetic_12_months_2026.csv
+│   ├── src/
+│   │   ├── app.js
+│   │   └── styles.css
+│   └── index.html
+├── render.yaml
+├── requirements.txt
+└── README.md
 ```
 
----
+## Run Locally
 
-## Backend
+From the project root:
 
-The backend accepts a CSV upload, checks it for student names/IDs (FERPA protection), stores clean data in a database, and serves it back to the dashboard.
-
-**Required CSV columns:** `Department, Date, Service Type, Count, Food Weight`
-
-### Setup (running the backend locally, for development)
-
-```
-cd backend
-pip install -r requirements.txt
-python app.py
+```powershell
+python backend/server/server.py
 ```
 
-Server runs at `http://127.0.0.1:5000`. Visit that address in a browser — you should see `{"status": "ok"}`.
+Open:
 
-To point `prototype/index.html` at your local backend instead of the live Render one, change the `API_BASE` line near the bottom of the file's `<script>` section to `http://127.0.0.1:5000`.
+```text
+http://127.0.0.1:8000
+```
 
-### Endpoints
+Demo account:
 
-| Endpoint | Method | What it does |
-|---|---|---|
-| `/` | GET | Health check |
-| `/upload` | POST | Upload a CSV file (form field: `file`) |
-| `/data?department=all` | GET | Get all records, or filter by department name |
+```text
+Email: staff@umbc.edu
+Password: Retriever2026!
+```
 
----
+## Deploy to Render
 
-## Smoke test
+The repository includes `render.yaml` and is prepared for a Render Web Service.
 
-A simple web page for checking that the backend works — no Postman needed.
+Manual configuration:
 
-### How to use
+- **Runtime:** Python
+- **Build Command:** `echo No external Python packages required`
+- **Start Command:** `python backend/server/server.py`
+- **Health Check Path:** `/api/session`
 
-1. Make sure the backend is running (`python app.py`)
-2. Open `smoke_test/index.html` in a browser
-3. Drag in a CSV, or click **Valid CSV** / **PII CSV** to run the saved test files
-4. Check the results against the checklist at the bottom
+The server reads Render's `PORT` environment variable and binds to `0.0.0.0`.
 
-**What it tests:**
-- Backend is reachable
-- A clean CSV uploads successfully
-- A CSV with student info gets rejected
+## Live Demo
 
----
+- **Sprint 2 Demo:** add the new Render URL here after deployment.
+- **Sprint 1 Demo (previous version):** `https://cmsc447-retriever-essentials-dashboard-1.onrender.com/`
 
-## Prototype
+## Suggested Sprint 2 Demo Flow
 
-A clickable walkthrough of the full dashboard design — all 7 screens from login to the enhanced dashboard, styled in UMBC's black and gold.
+1. Sign in with the demo staff account.
+2. Show the Overview page and explain the four KPI cards.
+3. Change date, program, and service-type filters and show that KPIs/charts update together.
+4. Use Search and click a result to demonstrate navigation/filter actions.
+5. Upload the included 2025 synthetic CSV.
+6. Upload the same file again to demonstrate duplicate prevention.
+7. Open Data History and explain imported vs. skipped records.
+8. Return to Overview and demonstrate Year-over-Year comparison.
+9. Open Reports and export the current filtered data.
+10. Sign out.
 
-### How to use
+## Sprint 2 → Next Sprint
 
-1. Open `prototype/index.html` in a browser, or just visit the [live demo link](https://cmsc447-retriever-essentials-dashboard-1.onrender.com/) above. Use the nav bar or the Previous/Next buttons to move through the screens:
-
-1. Login
-2. Empty state
-3. Upload — **real**, calls `POST /upload` on the backend
-4a. Upload rejected (PII detected) — shows the backend's real error message
-4b. Upload success — shows the backend's real row count
-5. Loading
-6. Dashboard (core) — **real**, calls `GET /data?department=all` and computes totals/chart bars from actual uploaded rows
-7. Dashboard (enhanced) — export, timestamp, compare-to-last-period *(bonus, not required for v1, still static)*
-
-This is the project skeleton: all 7 screens exist and are wired together, and Upload + Dashboard are connected to the real Flask backend. Login, Empty state, Loading, and the enhanced dashboard extras are still static placeholders — real logic for those comes in later sprints.
-
----
-
-## Tech stack
-
-- **Frontend:** React (planned) / static HTML for prototype and smoke test
-- **Backend:** Flask (Python)
-- **Database:** SQLite
-
-**Why:** Python's pandas library makes CSV parsing and PII detection simple, Flask is lightweight for a small API, and SQLite needs no separate setup for development.
+Potential next steps include stakeholder feedback, stronger role/permission enforcement, persistent server-side database storage, additional validation and automated testing, and continued UI/UX refinement based on Sprint 2 demo feedback.

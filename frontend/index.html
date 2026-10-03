@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UMBC | Retriever Essentials</title>
+  <link rel="stylesheet" href="src/styles.css?v=4.0" />
+</head>
+<body>
+  <section id="loginPage" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand"><span>UMBC</span><b>|</b> Retriever Essentials</div>
+      <h1>Staff Sign In</h1><p>Sign in to access the staff/admin dashboard.</p>
+      <label>Email<input id="loginEmail" type="email" value="staff@umbc.edu" autocomplete="username" /></label>
+      <label>Password<input id="loginPassword" type="password" value="Retriever2026!" autocomplete="current-password" /></label>
+      <button id="loginBtn" class="gold-btn login-btn">Sign In</button>
+      <div id="loginMessage" class="login-message"></div>
+      <div class="demo-note"><strong>Demo account</strong><br>staff@umbc.edu<br>Retriever2026!</div>
+    </div>
+  </section>
+  <div id="appShell" class="app-shell hidden-app">
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn mobile-only" aria-label="Toggle navigation">☰</button>
+    <div class="brand"><span class="brand-umbc">UMBC</span><span class="brand-divider">|</span><span>Retriever Essentials</span></div>
+    <div class="top-actions"><label class="search"><span>⌕</span><input id="searchInput" placeholder="Search" aria-label="Search" /></label><button id="signOutBtn" class="signout">Sign Out</button></div>
+  </header>
+
+  <aside id="sidebar" class="sidebar">
+    <nav>
+      <div class="nav-section">DASHBOARD</div>
+      <button class="nav-item active" data-page="overview">▦ <span>Overview</span></button>
+      <div class="nav-section">PROGRAMS</div>
+      <button id="programToggle" class="nav-item">▾ <span>Programs</span></button>
+      <div id="programChildren" class="nav-children">
+        <button class="nav-child" data-program="Retriever CARE">Retriever CARE</button>
+        <button class="nav-child" data-program="Essential Needs and Connections">Essential Needs &amp; Connections</button>
+      </div>
+      <div class="nav-section">DATA</div>
+      <button class="nav-item" data-page="upload">↑ <span>Upload Data</span></button>
+      <button class="nav-item" data-page="history">▤ <span>Data History</span></button>
+      <button class="nav-item" data-page="reports">▥ <span>Reports</span></button>
+      <div class="nav-section">SYSTEM</div>
+      <button class="nav-item" data-page="help">? <span>Help</span></button>
+
+    </nav>
+  </aside>
+
+  <main class="main">
+    <section id="overviewPage" class="page active-page">
+      <div class="page-title"><h1>Dashboard Overview</h1><p>View and analyze service data for UMBC Retriever Essentials</p></div>
+
+      <section class="filter-card">
+        <div class="filter-grid">
+          <div><label>Time View</label><div class="segmented"><button class="time-btn active" data-view="month">Month</button><button class="time-btn" data-view="quarter">Quarter</button><button class="time-btn" data-view="year">Year</button></div></div>
+          <div><label for="startDate">Start Date</label><input id="startDate" type="date" /></div>
+          <div><label for="endDate">End Date</label><input id="endDate" type="date" /></div>
+          <div><label for="programFilter">Department / Program</label><select id="programFilter"><option value="">All</option></select></div>
+          <div><label for="serviceFilter">Service Type</label><select id="serviceFilter"><option value="">All</option></select></div>
+          <button id="applyBtn" class="gold-btn">Apply</button>
+        </div>
+      </section>
+
+      <section class="kpi-grid">
+        <article class="kpi"><div class="kpi-icon">↗</div><div class="kpi-content"><div id="totalServices" class="kpi-value">0</div><div class="kpi-label">Total Services</div><div id="totalEquation" class="kpi-equation" title="Sum of the Count field for all records matching the selected filters.">Σ Count = 0</div></div></article>
+        <article class="kpi"><div class="kpi-icon">▣</div><div class="kpi-content"><div id="essentialNeeds" class="kpi-value">0</div><div class="kpi-label">Essential Needs</div><div id="essentialEquation" class="kpi-equation" title="Sum of Count for filtered Essential Needs and Connections records.">Σ Essential Needs Count = 0</div></div></article>
+        <article class="kpi"><div class="kpi-icon">♡</div><div class="kpi-content"><div id="careServices" class="kpi-value">0</div><div class="kpi-label">Retriever CARE</div><div id="careEquation" class="kpi-equation" title="Sum of Count for filtered Retriever CARE records.">Σ Retriever CARE Count = 0</div></div></article>
+        <article class="kpi"><div class="kpi-icon">▤</div><div class="kpi-content"><div id="serviceTypes" class="kpi-value">0</div><div class="kpi-label">Service Types</div><div id="typesEquation" class="kpi-equation" title="Number of distinct Service Type values after all selected filters are applied.">Unique Service Types = 0</div></div></article>
+      </section>
+
+      <section class="chart-grid">
+        <article class="card"><h2>Service Type Comparison</h2><p class="card-subtitle">Services provided in the selected period</p><div id="barChart" class="bar-chart"></div></article>
+        <article class="card"><h2>Service Usage Over Time</h2><p class="card-subtitle">Service Count</p><div id="timeChart" class="time-chart"></div></article>
+      </section>
+
+      <section class="card yoy-card">
+        <div class="card-heading">
+          <div>
+            <h2>Year-over-Year Comparison</h2>
+            <p id="yoySubtitle" class="card-subtitle">Compare the same selected date window across available years.</p>
+          </div>
+          <div id="yoyCombined" class="yoy-combined"></div>
+        </div>
+        <div id="yoyChart" class="yoy-chart"></div>
+        <p class="yoy-note">Uses the current Program and Service Type filters, but compares the same month/day range across every year in the dataset.</p>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="card recent-card"><div class="card-heading"><div><h2>Recent Data</h2><p class="card-subtitle">All records from the selected data — scroll to view all</p></div><button id="exportBtn" class="outline-btn">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Department / Program</th><th>Service Type</th><th>Count</th></tr></thead><tbody id="recentBody"></tbody></table></div></article>
+        <article class="card"><h2>Service Programs</h2><p class="card-subtitle">Service totals for the selected period</p><div id="programSummary" class="program-summary"></div></article>
+      </section>
+    </section>
+
+    <section id="uploadPage" class="page"><div class="page-title"><h1>Upload Data</h1><p>Append a CSV dataset to the dashboard.</p></div><article class="card upload-box"><input id="csvFile" type="file" accept=".csv" /><button id="uploadBtn" class="gold-btn">Upload CSV</button><p id="uploadMessage" class="status-text"></p><p class="hint">Required columns: Department, Date, Service Type, Count. Food Weight is optional.</p></article></section>
+    <section id="historyPage" class="page"><div class="page-title"><h1>Data History</h1><p>Datasets imported in this browser.</p></div><article class="card"><div class="table-wrap"><table><thead><tr><th>Upload Date</th><th>File Name</th><th>Records Imported</th><th>Status</th><th>Actions</th></tr></thead><tbody id="historyBody"></tbody></table></div></article></section>
+    <section id="reportsPage" class="page"><div class="page-title"><h1>Reports</h1><p>Review the active filters before exporting the current dashboard data.</p></div><article class="card report-card"><h2>Current Filter Summary</h2><div id="reportSummary" class="report-summary"></div><button id="reportExportBtn" class="gold-btn">Export Current Report (CSV)</button></article></section>
+    <section id="helpPage" class="page"><div class="page-title"><h1>Help</h1><p>Quick guide for staff using Retriever Essentials.</p></div><div class="help-grid"><article class="card"><h2>Filters</h2><p>Choose a date range, program, and service type, then select Apply. Every dashboard component uses the same filtered data.</p></article><article class="card"><h2>KPI Calculations</h2><p><strong>Total Services</strong> = Σ Count.<br><strong>Essential Needs</strong> = Σ Count for Essential Needs and Connections.<br><strong>Retriever CARE</strong> = Σ Count for Retriever CARE.<br><strong>Service Types</strong> = distinct Service Type count.</p></article><article class="card"><h2>Upload & Duplicates</h2><p>CSV uploads append only new records. A duplicate is detected by Department + Date + Service Type + Count and is skipped.</p></article><article class="card"><h2>Data History & Reports</h2><p>Data History shows import results. Reports exports the currently filtered rows as CSV.</p></article><article class="card"><h2>Year-over-Year Comparison</h2><p>Select a date range within one year, such as Jan 1–30. The comparison applies the same month/day window to every available year while keeping the current Program and Service Type filters.</p></article></div></section>
+  </main>
+
+  <script src="src/app.js?v=4.0"></script>
+  </div>
+</body>
+</html>
