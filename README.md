@@ -7,6 +7,13 @@ A centralized staff/admin dashboard for UMBC Retriever Support Services. Sprint 
 
 > **Demo Data Notice:** All dashboard data is synthetic and used for demonstration purposes only. It does not represent actual UMBC student data.
 
+##  Live Sprint 2 Demo
+
+**Open the current Sprint 2 dashboard:**  
+https://cmsc447-retriever-essentials-sprint2.onrender.com/
+
+> **Render note:** This project uses a free Render instance. After a period of inactivity, it may take about 50 seconds or more to wake up.
+
 ## Sprint 1 → Sprint 2
 
 | Sprint 1 — Foundation | Sprint 2 — Implementation |
@@ -49,7 +56,7 @@ A centralized staff/admin dashboard for UMBC Retriever Support Services. Sprint 
 - **Data History** with import status and actions
 - **Recent Data** table with independent vertical scrolling and sticky header
 - **Reports** with current filter summary and CSV export
-- **Help** and **Settings** pages
+- **Help** page
 - Included synthetic 2025 and 2026 datasets for demonstration/testing
 
 ## Dashboard Workflow
@@ -172,10 +179,15 @@ Manual configuration:
 
 The server reads Render's `PORT` environment variable and binds to `0.0.0.0`.
 
-## Live Demo
+### Previous Sprint
 
-- **Sprint 2 Demo:** add the new Render URL here after deployment.
-- **Sprint 1 Demo (previous version):** `https://cmsc447-retriever-essentials-dashboard-1.onrender.com/`
+**Sprint 1 Prototype:**  
+https://cmsc447-retriever-essentials-dashboard-1.onrender.com/
+
+**Sprint 1 Backend API:**  
+https://cmsc447-retriever-essentials-dashboard.onrender.com/
+
+Sprint 1 is preserved as the earlier prototype/foundation version, while `main` contains the current Sprint 2 implementation.
 
 ## Suggested Sprint 2 Demo Flow
 
