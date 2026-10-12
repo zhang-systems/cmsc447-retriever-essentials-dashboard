@@ -1,344 +1,685 @@
-const DEFAULT_DATA_URL = 'data/umbc_rss_synthetic_12_months_2026.csv';
-let baseData = [];
-let filteredData = [];
-let timeView = 'month';
+/* UMBC Dean of Students Impact Dashboard — Sprint 3
+   The dashboard starts empty. Staff upload three kinds of CSV files on the Upload page:
+     Service Records     Student_Key, Unit, Date, Activity_Type        (one row per interaction; units upload)
+     Student Attributes  Student_Key + de-identified attributes         (Institutional Research)
+     Enrollment          Term, Dimension, Group, Enrolled              (denominators; Institutional Research)
+   Everything is processed in the browser and saved in this browser's IndexedDB.
+   "Load Sample Data" loads the synthetic files in data/sample/.                                   */
+
 const $ = id => document.getElementById(id);
+const SUPPRESS = 10;                       // groups under this size are shown as "<10"
+const STORE_HISTORY = 'dosUploadHistory';  // upload log (localStorage, small)
+const DB_NAME = 'dosDashboard', DB_STORE = 'data';
+const SAMPLE = { records: 'data/sample/service_records.csv', students: 'data/sample/students.csv', enrollment: 'data/sample/enrollment.csv' };
 
-function parseCSV(text){
-  const lines=text.trim().split(/\r?\n/).filter(Boolean); if(!lines.length) return [];
-  const headers=splitCSVLine(lines[0]);
-  return lines.slice(1).map(line=>{const values=splitCSVLine(line); const o={}; headers.forEach((h,i)=>o[h.trim()]=(values[i]??'').trim()); o.Count=Number(o.Count)||0; return o;});
-}
-function splitCSVLine(line){let out=[],cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){cur+='"';i++;}else q=!q;}else if(c===','&&!q){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;}
-function parseDate(s){const [m,d,y]=s.split('/').map(Number);return new Date(y,m-1,d);}
-function fmt(n){return Number(n||0).toLocaleString();}
-function unique(arr){return [...new Set(arr)].filter(Boolean).sort();}
-function loadExtra(){try{return JSON.parse(localStorage.getItem('retrieverExtraData')||'[]');}catch{return [];}}
-function saveExtra(rows){localStorage.setItem('retrieverExtraData',JSON.stringify(rows));}
-function recordKey(r){
-  return [String(r.Department||'').trim(),String(r.Date||'').trim(),String(r['Service Type']||'').trim(),Number(r.Count)||0].join('|');
-}
-function dedupeRows(rows){
-  const seen=new Set();
-  return rows.filter(r=>{const key=recordKey(r);if(seen.has(key))return false;seen.add(key);return true;});
-}
+const UNITS = [
+  { name: 'Retriever Essentials',        area: 'Basic Needs' },
+  { name: 'Retriever CARE',              area: 'Basic Needs' },
+  { name: 'Off-Campus Student Services', area: 'Basic Needs' },
+  { name: 'Mosaic Center',               area: 'Engagement & Belonging' },
+  { name: 'Pride Center',                area: 'Engagement & Belonging' },
+  { name: 'Graduate Student Life',       area: 'Engagement & Belonging' },
+  { name: 'Student Organizations',       area: 'Engagement & Belonging' },
+];
+const UNIT_AREA = Object.fromEntries(UNITS.map(u => [u.name, u.area]));
+const AREAS = [...new Set(UNITS.map(u => u.area))];
+const DIMENSIONS = [
+  ['Level', 'Level (Undergraduate / Graduate)'], ['Race_Ethnicity', 'Race / Ethnicity'], ['First_Gen', 'First-Generation'],
+  ['Pell_Eligible', 'Pell Eligible'], ['Residency', 'Residency (On-Campus / Commuter)'], ['Transfer', 'Transfer Student'], ['College', 'College'],
+];
+const UPLOAD_TYPES = {
+  records:    { label: 'Service Records',    required: ['Student_Key', 'Unit', 'Date', 'Activity_Type'] },
+  students:   { label: 'Student Attributes', required: ['Student_Key', ...DIMENSIONS.map(d => d[0])] },
+  enrollment: { label: 'Enrollment',         required: ['Term', 'Dimension', 'Group', 'Enrolled'] },
+};
+const KEY_RE = /^S[0-9a-f]{8}$/, CAMPUS_ID_RE = /^[A-Za-z]{2}\d{5}$/;
+const PII_HEADERS = ['name', 'first name', 'last name', 'student name', 'full name', 'email', 'e-mail', 'email address', 'campus id',
+  'student id', 'umbc id', 'id', 'ssn', 'phone', 'phone number', 'date of birth', 'dob', 'address'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-async function init(){
-  const res=await fetch(DEFAULT_DATA_URL);
-  const defaultRows=parseCSV(await res.text());
-  const savedRows=loadExtra();
-  baseData=dedupeRows(defaultRows.concat(savedRows));
+let RECORDS = [];            // {k, u, d (YYYY-MM-DD), t, term}
+let STUDENTS = new Map();    // key -> attributes
+let ENROLL = {};             // term -> dim -> group -> n
+let TERMS = [];              // [{name, start, end}]
+let MIN_DATE = '', MAX_DATE = '';
+let FIRST_VISIT = new Map(); // `${unit}|${key}` or `*|${key}` -> first date
+let VIEW = null;             // last computed view (used by reports/export)
 
-  // Clean up duplicate rows that may have been saved by Version 1.
-  // Only keep uploaded rows that are not already part of the bundled default dataset.
-  const defaultKeys=new Set(defaultRows.map(recordKey));
-  const cleanedExtra=dedupeRows(savedRows).filter(r=>!defaultKeys.has(recordKey(r)));
-  saveExtra(cleanedExtra);
+// ------------------------------------------------------------------ helpers
+const fmt = n => Number(n || 0).toLocaleString();
+const pct = (x, digits = 1) => (x * 100).toFixed(digits) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeCount = n => (n > 0 && n < SUPPRESS ? '<10' : fmt(n));
 
-  populateFilters(); setDefaultDates(); applyFilters(); renderHistory(); bindEvents();
-}
-function populateFilters(){
-  const programs=unique(baseData.map(r=>r.Department)); const services=unique(baseData.map(r=>r['Service Type']));
-  $('programFilter').innerHTML='<option value="">All</option>'+programs.map(x=>`<option>${x}</option>`).join('');
-  $('serviceFilter').innerHTML='<option value="">All</option>'+services.map(x=>`<option>${x}</option>`).join('');
-}
-function setDefaultDates(){
-  const dates=baseData.map(r=>parseDate(r.Date)).filter(d=>!isNaN(d)); if(!dates.length)return;
-  const max=new Date(Math.max(...dates));
-  const start=new Date(max.getFullYear(),max.getMonth(),1); const end=new Date(max.getFullYear(),max.getMonth()+1,0);
-  $('startDate').value=toInputDate(start); $('endDate').value=toInputDate(end);
-}
-function toInputDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function applyFilters(){
-  const s=$('startDate').value?new Date($('startDate').value+'T00:00:00'):null; const e=$('endDate').value?new Date($('endDate').value+'T23:59:59'):null;
-  const p=$('programFilter').value, st=$('serviceFilter').value;
-  filteredData=baseData.filter(r=>{const d=parseDate(r.Date);return (!s||d>=s)&&(!e||d<=e)&&(!p||r.Department===p)&&(!st||r['Service Type']===st);});
-  renderAll();
-}
-function sum(rows){return rows.reduce((a,r)=>a+(Number(r.Count)||0),0);}
-function renderAll(){
-  const total=sum(filteredData);
-  const essential=sum(filteredData.filter(r=>r.Department==='Essential Needs and Connections'));
-  const care=sum(filteredData.filter(r=>r.Department==='Retriever CARE'));
-  const types=unique(filteredData.map(r=>r['Service Type'])).length;
-  $('totalServices').textContent=fmt(total);
-  $('essentialNeeds').textContent=fmt(essential);
-  $('careServices').textContent=fmt(care);
-  $('serviceTypes').textContent=types;
-  $('totalEquation').textContent=`Σ Count = ${fmt(total)}`;
-  $('essentialEquation').textContent=`Σ Essential Needs Count = ${fmt(essential)}`;
-  $('careEquation').textContent=`Σ Retriever CARE Count = ${fmt(care)}`;
-  $('typesEquation').textContent=`Unique Service Types = ${types}`;
-  renderBars(); renderTime(); renderRecent(); renderPrograms(); renderYearComparison();
-}
-function renderBars(){
-  const map={}; filteredData.forEach(r=>map[r['Service Type']]=(map[r['Service Type']]||0)+r.Count); const items=Object.entries(map).sort((a,b)=>b[1]-a[1]); const max=Math.max(...items.map(x=>x[1]),1);
-  $('barChart').innerHTML=items.length?items.map(([k,v])=>`<div class="bar-row"><div class="bar-label" title="${k}">${k}</div><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%"></div></div><div class="bar-value">${fmt(v)}</div></div>`).join(''):'<div class="empty">No data available for the selected filters.</div>';
-}
-function renderTime(){
-  const groups={}; filteredData.forEach(r=>{const d=parseDate(r.Date);let key,label;if(timeView==='year'){key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;label=d.toLocaleString('en',{month:'short'});}else if(timeView==='quarter'){key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;label=d.toLocaleString('en',{month:'short'});}else{key=toInputDate(d);label=`${d.getMonth()+1}/${d.getDate()}`;} if(!groups[key])groups[key]={label,value:0};groups[key].value+=r.Count;});
-  const items=Object.entries(groups).sort((a,b)=>a[0].localeCompare(b[0])).map(x=>x[1]); const max=Math.max(...items.map(x=>x.value),1);
-  $('timeChart').innerHTML=items.length?items.map(x=>`<div class="time-col"><div class="time-value">${fmt(x.value)}</div><div class="time-bar" style="height:${Math.max(4,x.value/max*175)}px"></div><div class="time-label">${x.label}</div></div>`).join(''):'<div class="empty">No data available for the selected filters.</div>';
-}
-function renderRecent(){
-  const rows=[...filteredData].sort((a,b)=>parseDate(b.Date)-parseDate(a.Date));
-  $('recentBody').innerHTML=rows.length?rows.map(r=>`<tr><td>${r.Date}</td><td>${r.Department}</td><td>${r['Service Type']}</td><td>${fmt(r.Count)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No records found.</td></tr>';
-}
-function renderPrograms(){
-  const names=['Essential Needs and Connections','Retriever CARE'];
-  $('programSummary').innerHTML=names.map(n=>`<div class="program-item"><div class="program-name">${n}</div><div class="program-meta">${fmt(sum(filteredData.filter(r=>r.Department===n)))} services</div></div>`).join('');
-}
-
-function safeDateForYear(year, monthIndex, day){
-  const d=new Date(year,monthIndex,day);
-  if(d.getMonth()!==monthIndex){
-    return new Date(year,monthIndex+1,0);
+function splitCSVLine(line) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (c === ',' && !q) { out.push(cur); cur = ''; }
+    else cur += c;
   }
-  return d;
+  out.push(cur);
+  return out;
 }
-function renderYearComparison(){
-  const target=$('yoyChart');
-  const combinedEl=$('yoyCombined');
-  const subtitle=$('yoySubtitle');
-  if(!target)return;
+function parseCSV(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+  if (!lines.length) return { headers: [], rows: [] };
+  const headers = splitCSVLine(lines[0]).map(h => h.trim());
+  const rows = lines.slice(1).map(line => {
+    const v = splitCSVLine(line), o = {};
+    headers.forEach((h, i) => (o[h] = (v[i] ?? '').trim()));
+    return o;
+  });
+  return { headers, rows };
+}
+/** Returns YYYY-MM-DD or null. Accepts YYYY-MM-DD and M/D/YYYY. */
+function normDate(s) {
+  let y, m, d, mt;
+  if ((mt = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) [, y, m, d] = mt;
+  else if ((mt = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) [, m, d, y] = mt;
+  else return null;
+  const dt = new Date(Date.UTC(+y, +m - 1, +d));
+  if (dt.getUTCFullYear() !== +y || dt.getUTCMonth() !== +m - 1 || dt.getUTCDate() !== +d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+function termOf(iso) {
+  const y = iso.slice(0, 4), md = iso.slice(5);
+  return md <= '05-31' ? `Spring ${y}` : md <= '08-15' ? `Summer ${y}` : `Fall ${y}`;
+}
+function termBounds(name) {
+  const [season, y] = name.split(' ');
+  return season === 'Spring' ? [`${y}-01-01`, `${y}-05-31`] : season === 'Summer' ? [`${y}-06-01`, `${y}-08-15`] : [`${y}-08-16`, `${y}-12-31`];
+}
+function shiftYear(iso, n) { return `${+iso.slice(0, 4) + n}${iso.slice(4)}`.replace(/-02-29$/, '-02-28'); }
+function termsInRange(start, end) { return TERMS.filter(t => t.start <= end && t.end >= start).map(t => t.name); }
+function unitMatch(u, sel) { return !sel || (sel.startsWith('area:') ? UNIT_AREA[u] === sel.slice(5) : u === sel); }
+function selLabel(sel) { return !sel ? 'All units' : sel.startsWith('area:') ? `All ${sel.slice(5)} units` : sel; }
+function recKey(r) { return `${r.k}|${r.u}|${r.d}|${r.t}`; }
 
-  const sVal=$('startDate').value, eVal=$('endDate').value;
-  if(!sVal||!eVal){
-    target.innerHTML='<div class="empty">Select a start and end date to compare years.</div>';
-    combinedEl.textContent='';
-    return;
+// ------------------------------------------------------------------ storage (IndexedDB holds the data; localStorage only the log)
+let _db = null;
+function idb() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(DB_STORE);
+    r.onsuccess = () => res((_db = r.result));
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbReq(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => { const req = fn(db.transaction(DB_STORE, mode).objectStore(DB_STORE)); req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+}
+const idbGet = key => idbReq('readonly', s => s.get(key));
+const idbSet = (key, val) => idbReq('readwrite', s => s.put(val, key));
+const idbClear = () => idbReq('readwrite', s => s.clear());
+
+async function persist(which) {
+  if (which === 'records') await idbSet('records', RECORDS.map(r => [r.k, r.u, r.d, r.t]));
+  if (which === 'students') await idbSet('students', [...STUDENTS.values()]);
+  if (which === 'enrollment') {
+    const flat = [];
+    for (const [t, dims] of Object.entries(ENROLL)) for (const [d, groups] of Object.entries(dims)) for (const [g, n] of Object.entries(groups)) flat.push([t, d, g, n]);
+    await idbSet('enrollment', flat);
   }
-  const s=new Date(sVal+'T00:00:00'), e=new Date(eVal+'T23:59:59');
-  if(s.getFullYear()!==e.getFullYear()){
-    target.innerHTML='<div class="empty">For Year-over-Year Comparison, choose a date range within one calendar year (for example, Jan 1–30).</div>';
-    combinedEl.textContent='';
-    subtitle.textContent='Choose a single-year date window to compare the same period across years.';
-    return;
-  }
-
-  const p=$('programFilter').value, st=$('serviceFilter').value;
-  const years=unique(baseData.map(r=>String(parseDate(r.Date).getFullYear()))).map(Number).sort((a,b)=>a-b);
-  const results=years.map(year=>{
-    const ys=safeDateForYear(year,s.getMonth(),s.getDate());
-    const ye=safeDateForYear(year,e.getMonth(),e.getDate());
-    ye.setHours(23,59,59,999);
-    const rows=baseData.filter(r=>{
-      const d=parseDate(r.Date);
-      return d>=ys&&d<=ye&&(!p||r.Department===p)&&(!st||r['Service Type']===st);
-    });
-    return {year,total:sum(rows),rows:rows.length};
-  }).filter(x=>x.rows>0);
-
-  const monthDay=d=>`${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
-  subtitle.textContent=`Same period each year: ${monthDay(s)}–${monthDay(e)}`;
-  if(!results.length){
-    target.innerHTML='<div class="empty">No matching data is available for this period.</div>';
-    combinedEl.textContent='';
-    return;
-  }
-  const max=Math.max(...results.map(x=>x.total),1);
-  const combined=results.reduce((a,x)=>a+x.total,0);
-  combinedEl.innerHTML=`<span>Combined</span><strong>${fmt(combined)}</strong>`;
-  target.innerHTML=results.map(x=>`<div class="yoy-row"><div class="yoy-year">${x.year}</div><div class="yoy-track"><div class="yoy-fill" style="width:${x.total/max*100}%"></div></div><div class="yoy-total">${fmt(x.total)}</div><div class="yoy-rows">${fmt(x.rows)} rows</div></div>`).join('');
+}
+function getUploadHistory() { try { return JSON.parse(localStorage.getItem(STORE_HISTORY) || '[]'); } catch { return []; } }
+function saveUploadHistory(h) { try { localStorage.setItem(STORE_HISTORY, JSON.stringify(h)); } catch (e) { console.error(e); } }
+function logUpload(type, name, records, status) {
+  const h = getUploadHistory(); h.unshift({ date: new Date().toLocaleString(), type, name, records, status }); saveUploadHistory(h); renderHistory();
 }
 
-function setTimeView(view){
-  timeView=view; document.querySelectorAll('.time-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  const dates=baseData.map(r=>parseDate(r.Date)); const max=new Date(Math.max(...dates)); let s,e;
-  if(view==='month'){s=new Date(max.getFullYear(),max.getMonth(),1);e=new Date(max.getFullYear(),max.getMonth()+1,0);}else if(view==='quarter'){const q=Math.floor(max.getMonth()/3)*3;s=new Date(max.getFullYear(),q,1);e=new Date(max.getFullYear(),q+3,0);}else{s=new Date(max.getFullYear(),0,1);e=new Date(max.getFullYear(),11,31);}
-  $('startDate').value=toInputDate(s);$('endDate').value=toInputDate(e);applyFilters();
-}
-function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active-page')); $(name+'Page').classList.add('active-page'); document.querySelectorAll('.nav-item[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name)); if(innerWidth<720)$('sidebar').classList.remove('open');}
-function csvEscape(v){const s=String(v??'');return /[",\n]/.test(s)?`"${s.replaceAll('"','""')}"`:s;}
-function exportFiltered(){const headers=['Department','Date','Service Type','Count','Food Weight'];const csv=[headers.join(','),...filteredData.map(r=>headers.map(h=>csvEscape(r[h])).join(','))].join('\n');const blob=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='retriever-essentials-report.csv';a.click();URL.revokeObjectURL(a.href);}
-function getUploadHistory(){
-  try{return JSON.parse(localStorage.getItem('retrieverUploadHistory')||'[]');}
-  catch{return [];}
-}
-function saveUploadHistory(history){
-  localStorage.setItem('retrieverUploadHistory',JSON.stringify(history));
-}
-function renderHistory(){
-  const h=getUploadHistory();
-  $('historyBody').innerHTML=h.length?h.map((x,i)=>`<tr><td>${x.date}</td><td>${x.name}</td><td>${x.records}</td><td>${x.status}</td><td><button class="delete-history-btn" type="button" data-history-index="${i}" aria-label="Delete history entry for ${x.name}">Delete</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No uploads yet.</td></tr>';
-  document.querySelectorAll('.delete-history-btn').forEach(btn=>btn.onclick=()=>deleteHistoryEntry(Number(btn.dataset.historyIndex)));
-}
-function deleteHistoryEntry(index){
-  const h=getUploadHistory();
-  const entry=h[index];
-  if(!entry)return;
-  const ok=window.confirm(`Delete this Data History entry?
-
-${entry.name}
-${entry.date}
-
-This only deletes the history log. Dashboard data will NOT be removed.`);
-  if(!ok)return;
-  h.splice(index,1);
-  saveUploadHistory(h);
+// ------------------------------------------------------------------ load
+async function init() {
+  try { localStorage.removeItem('dosExtraRecords'); } catch {}   // old Sprint 3 draft key
+  const [recs, studs, enr] = await Promise.all([idbGet('records'), idbGet('students'), idbGet('enrollment')]);
+  RECORDS = (recs || []).map(([k, u, d, t]) => ({ k, u, d, t, term: termOf(d) }));
+  STUDENTS = new Map((studs || []).map(s => [s.Student_Key, s]));
+  ENROLL = {};
+  for (const [t, d, g, n] of enr || []) ((ENROLL[t] ??= {})[d] ??= {})[g] = n;
+  bindEvents();
+  refreshAll(true);
   renderHistory();
 }
 
-async function uploadCSV(){
-  const f=$('csvFile').files[0];
-  if(!f){$('uploadMessage').textContent='Please choose a CSV file.';return;}
-  const rows=parseCSV(await f.text());
-  const required=['Department','Date','Service Type','Count'];
-  const valid=rows.length&&required.every(k=>Object.prototype.hasOwnProperty.call(rows[0],k));
-  if(!valid){$('uploadMessage').textContent='Invalid CSV. Check the required columns.';return;}
-
-  // A record is unique by Department + Date + Service Type + Count.
-  // This prevents the bundled dataset or a previously uploaded CSV from being added twice.
-  const existingKeys=new Set(baseData.map(recordKey));
-  const fileKeys=new Set();
-  const newRows=[];
-  let duplicates=0;
-  for(const row of rows){
-    const key=recordKey(row);
-    if(existingKeys.has(key)||fileKeys.has(key)){duplicates++;continue;}
-    fileKeys.add(key);
-    newRows.push(row);
-  }
-
-  if(newRows.length){
-    const extra=dedupeRows(loadExtra().concat(newRows));
-    saveExtra(extra);
-    baseData=dedupeRows(baseData.concat(newRows));
-  }
-
-  let h=getUploadHistory();
-  const status=newRows.length?'Success':'Duplicate - skipped';
-  h.unshift({date:new Date().toLocaleString(),name:f.name,records:newRows.length,status:`${status}${duplicates?` (${duplicates} duplicate${duplicates===1?'':'s'})`:''}`});
-  saveUploadHistory(h);
-  populateFilters();applyFilters();renderHistory();
-  $('uploadMessage').textContent=`Upload completed: ${rows.length} rows checked, ${newRows.length} new record${newRows.length===1?'':'s'} added, ${duplicates} duplicate record${duplicates===1?'':'s'} skipped.`;
+/** Re-index after data changes, rebuild menus, keep the user's selections where possible. */
+function refreshAll(toLatest) {
+  const keep = { term: $('termFilter').value, unit: $('unitFilter').value, month: $('monthlyUnit').value, dim: $('repDimension').value };
+  rebuildIndexes(); buildControls();
+  if (keep.unit !== undefined && [...$('unitFilter').options].some(o => o.value === keep.unit)) $('unitFilter').value = keep.unit;
+  if (keep.month) $('monthlyUnit').value = keep.month;
+  if (keep.dim) $('repDimension').value = keep.dim;
+  renderDataStatus();
+  if (!RECORDS.length) return applyFilters();
+  setTerm(!toLatest && TERMS.some(t => t.name === keep.term) ? keep.term : termOf(MAX_DATE));
 }
-function bindEvents(){
-  $('applyBtn').onclick=applyFilters; document.querySelectorAll('.time-btn').forEach(b=>b.onclick=()=>setTimeView(b.dataset.view));
-  $('programToggle').onclick=()=>$('programChildren').classList.toggle('hidden');
-  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
-  document.querySelectorAll('[data-program]').forEach(b=>b.onclick=()=>{$('programFilter').value=b.dataset.program;showPage('overview');applyFilters();});
-  $('exportBtn').onclick=exportFiltered;$('reportExportBtn').onclick=exportFiltered;$('uploadBtn').onclick=uploadCSV;$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');
-}
-init().catch(err=>{console.error(err);document.body.insertAdjacentHTML('beforeend','<div class="empty">Could not load dashboard data. Run the site through the included local server.</div>');});
 
-// ---------- V3 authentication, search, and report enhancements ----------
-async function checkSession(){
-  try{
-    const r=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
-    const j=await r.json();
-    setAuthenticated(Boolean(j.authenticated));
-    if(!j.authenticated){
-      $('loginPassword').value='';
-      showPage('overview');
+async function loadSampleData() {
+  if ((RECORDS.length || STUDENTS.size || Object.keys(ENROLL).length) &&
+      !window.confirm('Load Sample Data replaces all data currently in this browser with the synthetic sample. Continue?')) return;
+  const btns = document.querySelectorAll('.sample-btn'); btns.forEach(b => { b.disabled = true; b.textContent = 'Loading…'; });
+  try {
+    const [svc, stu, enr] = await Promise.all(Object.values(SAMPLE).map(u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(u); return r.text(); })));
+    RECORDS = []; STUDENTS = new Map(); ENROLL = {};
+    importRecords(parseCSV(svc).rows); importStudents(parseCSV(stu).rows); importEnrollment(parseCSV(enr).rows);
+    await Promise.all([persist('records'), persist('students'), persist('enrollment')]);
+    logUpload('All', 'Sample data (synthetic)', RECORDS.length, 'Sample loaded');
+    refreshAll(true);
+  } catch (e) { console.error(e); alert('Could not load the sample files. Run the site through the local server.'); }
+  finally { btns.forEach(b => { b.disabled = false; b.textContent = 'Load Sample Data'; }); }
+}
+async function clearAllData() {
+  if (!window.confirm('Delete ALL dashboard data stored in this browser (service records, student attributes, and enrollment)? This cannot be undone.')) return;
+  RECORDS = []; STUDENTS = new Map(); ENROLL = {};
+  await idbClear();
+  logUpload('All', '—', 0, 'All data cleared');
+  refreshAll(true);
+}
+
+function rebuildIndexes() {
+  RECORDS.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  MIN_DATE = RECORDS[0]?.d || ''; MAX_DATE = RECORDS[RECORDS.length - 1]?.d || '';
+  FIRST_VISIT = new Map();
+  for (const r of RECORDS) {
+    const a = `${r.u}|${r.k}`, b = `*|${r.k}`;
+    if (!FIRST_VISIT.has(a)) FIRST_VISIT.set(a, r.d);
+    if (!FIRST_VISIT.has(b)) FIRST_VISIT.set(b, r.d);
+  }
+  const names = new Set([...RECORDS.map(r => r.term), ...Object.keys(ENROLL)]);
+  const order = n => { const [s, y] = n.split(' '); return +y * 10 + { Spring: 1, Summer: 2, Fall: 3 }[s]; };
+  TERMS = [...names].sort((a, b) => order(a) - order(b)).map(name => { const [start, end] = termBounds(name); return { name, start, end }; })
+    .filter(t => MAX_DATE && t.start <= MAX_DATE);
+}
+
+function buildControls() {
+  const opt = (v, l) => `<option value="${esc(v)}">${esc(l)}</option>`;
+  $('termFilter').innerHTML = TERMS.length ? TERMS.slice().reverse().map(t => opt(t.name, t.name + (t.end >= MAX_DATE ? ' (to date)' : ''))).join('')
+    + opt('all', 'All dates') + opt('custom', 'Custom range') : opt('', 'No data yet');
+  $('unitFilter').innerHTML = opt('', 'All units') + AREAS.map(a =>
+    `<optgroup label="${esc(a)}">${opt('area:' + a, 'All ' + a + ' units')}${UNITS.filter(u => u.area === a).map(u => opt(u.name, u.name)).join('')}</optgroup>`).join('');
+  $('monthlyUnit').innerHTML = UNITS.map(u => opt(u.name, u.name)).join('') + opt('*', 'All units (portfolio)');
+  $('repDimension').innerHTML = DIMENSIONS.map(([k, l]) => opt(k, l)).join('');
+  $('programChildren').innerHTML = UNITS.map(u => `<button class="nav-child" data-unit="${esc(u.name)}">${esc(u.name)}</button>`).join('');
+}
+
+function setTerm(name) {
+  $('termFilter').value = name;
+  if (name === 'all') { $('startDate').value = MIN_DATE; $('endDate').value = MAX_DATE; }
+  else if (name !== 'custom') { const [s, e] = termBounds(name); $('startDate').value = s; $('endDate').value = e < MAX_DATE ? e : MAX_DATE; }
+  applyFilters();
+}
+
+// ------------------------------------------------------------------ compute
+function uniqueIn(rows) { const s = new Set(); for (const r of rows) s.add(r.k); return s; }
+function window_(start, end) { return RECORDS.filter(r => r.d >= start && r.d <= end); }
+
+function applyFilters() {
+  if (!RECORDS.length) { VIEW = null; renderEmpty(); return; }
+  let start = $('startDate').value || MIN_DATE, end = $('endDate').value || MAX_DATE;
+  if (start > end) [start, end] = [end, start];
+  const sel = $('unitFilter').value;
+  const winAll = window_(start, end);
+  const win = winAll.filter(r => unitMatch(r.u, sel));
+  const uniq = uniqueIn(win);
+  const units = new Map();                       // student -> Set(units), all units in window
+  for (const r of winAll) (units.get(r.k) || units.set(r.k, new Set()).get(r.k)).add(r.u);
+  const terms = termsInRange(start, end);
+  const singleTerm = terms.length === 1 ? terms[0] : null;
+  const prevStart = shiftYear(start, -1), prevEnd = shiftYear(end < MAX_DATE ? end : MAX_DATE, -1);
+  const hasPrev = prevStart >= MIN_DATE;
+  const prevAll = hasPrev ? window_(prevStart, prevEnd) : [];
+  VIEW = { start, end, sel, winAll, win, uniq, units, terms, singleTerm, prevAll, hasPrev };
+  render();
+}
+
+// ------------------------------------------------------------------ render
+function renderEmpty() {
+  $('emptyState').hidden = false;
+  $('overviewTitle').textContent = 'Portfolio Overview';
+  $('overviewSubtitle').textContent = 'No data yet';
+  ['kpiUnique', 'kpiMulti', 'kpiVisits'].forEach(id => ($(id).textContent = '0'));
+  $('kpiRate').textContent = '0%';
+  ['kpiUniqueNote', 'kpiMultiNote', 'kpiRateNote', 'kpiVisitsNote'].forEach(id => ($(id).textContent = ''));
+  const msg = '<div class="empty">No data yet. Upload Service Records to see this chart.</div>';
+  ['unitChart', 'overlapCounts', 'termChart', 'monthlyChart', 'repTable'].forEach(id => ($(id).innerHTML = msg));
+  $('overlapPairs').innerHTML = ''; $('monthlyNote').textContent = ''; $('pairsHead').hidden = true;
+  $('startDate').value = ''; $('endDate').value = '';
+  updateReportSummary();
+}
+
+function render() {
+  const v = VIEW;
+  $('emptyState').hidden = true; $('pairsHead').hidden = false;
+  $('overviewTitle').textContent = v.sel ? selLabel(v.sel) : 'Portfolio Overview';
+  $('overviewSubtitle').textContent = `${v.start} to ${v.end}` + (v.end === MAX_DATE ? ' (latest data)' : '') +
+    ` · ${selLabel(v.sel)}`;
+  renderKPIs(); renderUnitChart(); renderOverlap(); renderTermChart(); renderMonthly(); renderRepresentation();
+  updateReportSummary();
+}
+
+function changeNote(now, before, label) {
+  if (!before) return '';
+  const ch = (now - before) / before;
+  return `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${pct(Math.abs(ch), 0)}</span> vs same dates ${label}`;
+}
+
+function renderKPIs() {
+  const v = VIEW;
+  const n = v.uniq.size;
+  let multi = 0; for (const k of v.uniq) if (v.units.get(k).size >= 2) multi++;
+  const prevUniq = v.hasPrev ? uniqueIn(v.prevAll.filter(r => unitMatch(r.u, v.sel))).size : 0;
+  $('kpiUnique').textContent = fmt(n);
+  $('kpiUniqueNote').innerHTML = changeNote(n, prevUniq, 'last year') || 'Each student counted once';
+  $('kpiMulti').textContent = safeCount(multi);
+  $('kpiMultiNote').textContent = n ? `${pct(multi / n)} of students reached` : '';
+  const enrolled = v.singleTerm ? ENROLL[v.singleTerm]?.All?.['All Students'] : null;
+  $('kpiRate').textContent = enrolled ? pct(n / enrolled) : '–';
+  $('kpiRateNote').textContent = enrolled ? `of ${fmt(enrolled)} enrolled in ${v.singleTerm}`
+    : !Object.keys(ENROLL).length ? 'Upload Enrollment to see this' : v.singleTerm ? `No enrollment for ${v.singleTerm}` : 'Pick dates within one semester';
+  $('kpiVisits').textContent = fmt(v.win.length);
+  $('kpiVisitsNote').textContent = n ? `${(v.win.length / n).toFixed(1)} per student` : '';
+}
+
+function renderUnitChart() {
+  const v = VIEW;
+  const now = {}, prev = {};
+  for (const u of UNITS) { now[u.name] = new Set(); prev[u.name] = new Set(); }
+  for (const r of v.winAll) now[r.u]?.add(r.k);
+  for (const r of v.prevAll) prev[r.u]?.add(r.k);
+  const rows = UNITS.map(u => ({ u: u.name, n: now[u.name].size, p: prev[u.name].size })).sort((a, b) => b.n - a.n);
+  const max = Math.max(1, ...rows.map(r => r.n));
+  $('unitChart').innerHTML = rows.map(r => {
+    const ch = r.p ? (r.n - r.p) / r.p : null;
+    const dim = v.sel && !unitMatch(r.u, v.sel) ? ' dim' : '';
+    return `<button class="bar-row unit-row${dim}" data-unit="${esc(r.u)}" title="${esc(r.u)}: ${fmt(r.n)} unique students${r.p ? `; ${fmt(r.p)} same dates last year` : ''}">
+      <span class="bar-label">${esc(r.u)}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${(r.n / max) * 100}%"></span></span>
+      <span class="bar-value">${safeCount(r.n)}</span>
+      <span class="bar-change ${ch == null ? '' : ch >= 0 ? 'up' : 'down'}">${ch == null ? '—' : (ch >= 0 ? '▲ ' : '▼ ') + pct(Math.abs(ch), 0)}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderOverlap() {
+  const v = VIEW;
+  const buckets = [0, 0, 0];
+  const pairs = new Map();
+  const focus = v.sel && !v.sel.startsWith('area:') ? v.sel : null;
+  for (const k of v.uniq) {
+    const set = [...v.units.get(k)].sort();
+    buckets[Math.min(set.length, 3) - 1]++;
+    for (let i = 0; i < set.length; i++) for (let j = i + 1; j < set.length; j++) {
+      if (focus && set[i] !== focus && set[j] !== focus) continue;
+      const key = set[i] + ' + ' + set[j];
+      pairs.set(key, (pairs.get(key) || 0) + 1);
     }
-  }catch{
-    setAuthenticated(false);
+  }
+  const total = v.uniq.size || 1;
+  const labels = ['1 unit', '2 units', '3 or more units'];
+  const max = Math.max(1, ...buckets);
+  $('overlapSubtitle').textContent = focus ? `${focus} students, by number of units used in the selected dates` : 'Students reached in the selected dates, by number of units used';
+  $('overlapCounts').innerHTML = buckets.map((b, i) => `<div class="bar-row" title="${labels[i]}: ${fmt(b)} students (${pct(b / total)})">
+      <span class="bar-label">${labels[i]}</span><span class="bar-track"><span class="bar-fill" style="width:${(b / max) * 100}%"></span></span>
+      <span class="bar-value">${safeCount(b)}</span><span class="bar-change">${pct(b / total, 0)}</span></div>`).join('');
+  const top = [...pairs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('overlapPairs').innerHTML = top.length ? `<table class="pair-table"><tbody>${top.map(([p, n]) =>
+    `<tr><td>${esc(p)}</td><td class="num">${safeCount(n)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No students used more than one unit.</div>';
+}
+
+function renderTermChart() {
+  const v = VIEW;
+  const by = new Map(TERMS.map(t => [t.name, new Set()]));
+  for (const r of RECORDS) if (unitMatch(r.u, v.sel)) by.get(r.term)?.add(r.k);
+  const max = Math.max(1, ...[...by.values()].map(s => s.size));
+  $('termTrendSubtitle').textContent = `${selLabel(v.sel)} · unique students each semester and share of enrolled students reached · * = to date · click a semester to select it`;
+  $('termChart').innerHTML = TERMS.map(t => {
+    const n = by.get(t.name).size, enr = ENROLL[t.name]?.All?.['All Students'];
+    const active = v.singleTerm === t.name ? ' active' : '';
+    const toDate = t.end >= MAX_DATE ? ' (to date)' : '';
+    return `<button class="col${active}" data-term="${esc(t.name)}" title="${esc(t.name + toDate)}: ${fmt(n)} unique students${enr ? `, ${pct(n / enr)} of ${fmt(enr)} enrolled` : ''}">
+      <span class="col-value">${safeCount(n)}</span>
+      <span class="col-bar" style="height:${(n / max) * 170}px"></span>
+      <span class="col-label">${esc(t.name.replace('Spring', 'Spr').replace('Summer', 'Sum'))}${toDate ? '*' : ''}</span>
+      <span class="col-sub">${enr ? pct(n / enr, 0) + ' reached' : ''}</span></button>`;
+  }).join('');
+}
+
+function renderMonthly() {
+  if (!RECORDS.length) return;
+  const unit = $('monthlyUnit').value || UNITS[0].name;
+  const months = new Map();   // YYYY-MM -> {first:Set, ret:Set}
+  for (let y = +MIN_DATE.slice(0, 4); y <= +MAX_DATE.slice(0, 4); y++)
+    for (let m = 1; m <= 12; m++) { const key = `${y}-${String(m).padStart(2, '0')}`; if (key >= MIN_DATE.slice(0, 7) && key <= MAX_DATE.slice(0, 7)) months.set(key, { first: new Set(), ret: new Set() }); }
+  for (const r of RECORDS) {
+    if (unit !== '*' && r.u !== unit) continue;
+    const m = months.get(r.d.slice(0, 7)); if (!m) continue;
+    const first = FIRST_VISIT.get(`${unit === '*' ? '*' : r.u}|${r.k}`);
+    if (first.slice(0, 7) === r.d.slice(0, 7)) m.first.add(r.k); else m.ret.add(r.k);
+  }
+  for (const m of months.values()) for (const k of m.first) m.ret.delete(k);
+  const list = [...months.entries()];
+  const max = Math.max(1, ...list.map(([, m]) => m.first.size + m.ret.size));
+  let prevTerm = '';
+  $('monthlyChart').innerHTML = list.map(([key, m]) => {
+    const [y, mo] = key.split('-'); const f = m.first.size, rt = m.ret.size, tot = f + rt;
+    const term = termOf(`${key}-20`); const start = term !== prevTerm; prevTerm = term;
+    const partial = key === MAX_DATE.slice(0, 7) && MAX_DATE.slice(8) < '28';
+    return `<div class="col${start ? ' term-start' : ''}" title="${MONTHS[+mo - 1]} ${y}${partial ? ' (partial month)' : ''}: ${fmt(tot)} students — ${fmt(f)} first-time, ${fmt(rt)} returning (${tot ? pct(rt / tot, 0) : '0%'} returning)">
+      <span class="col-value">${safeCount(tot)}</span>
+      <span class="col-bar seg-a" style="height:${(f / max) * 170}px"></span>
+      <span class="col-bar seg-b" style="height:${(rt / max) * 170}px"></span>
+      <span class="col-label">${MONTHS[+mo - 1]}${partial ? '*' : ''}</span>
+      <span class="col-sub term-tag">${start ? esc(term.replace('Spring', 'Spr').replace('Summer', 'Sum')) : ''}</span></div>`;
+  }).join('');
+  const full = list.filter(([k]) => k < MAX_DATE.slice(0, 7) || MAX_DATE.slice(8) >= '28');
+  const peak = full.reduce((a, b) => (b[1].first.size + b[1].ret.size > a[1].first.size + a[1].ret.size ? b : a), full[0]);
+  const last = full[full.length - 1];
+  if (peak && last) {
+    const [py, pm] = peak[0].split('-'), [ly, lm] = last[0].split('-');
+    const lt = last[1].first.size + last[1].ret.size;
+    $('monthlyNote').textContent = `Peak month: ${MONTHS[+pm - 1]} ${py} (${fmt(peak[1].first.size + peak[1].ret.size)} students). ` +
+      `${MONTHS[+lm - 1]} ${ly}: ${lt ? pct(last[1].ret.size / lt, 0) : '0%'} of students were returning. * = partial month.`;
   }
 }
-function setAuthenticated(ok){
-  $('loginPage').classList.toggle('hidden',ok);
-  $('appShell').classList.toggle('hidden-app',!ok);
-}
-async function login(){
-  $('loginMessage').textContent='';
-  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});
-  const j=await r.json();
-  if(r.ok){setAuthenticated(true);showPage('overview');}else $('loginMessage').textContent=j.message||'Sign in failed.';
-}
-async function logout(){
-  const btn=$('signOutBtn');
-  if(btn){btn.disabled=true;btn.textContent='Signing Out...';}
-  try{
-    const r=await fetch('/api/logout',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:'{}',
-      credentials:'same-origin',
-      cache:'no-store'
-    });
-    if(!r.ok) throw new Error('Logout request failed');
-    // Immediately hide protected UI, clear local UI state, then reload.
-    setAuthenticated(false);
-    $('loginPassword').value='';
-    $('searchInput').value='';
-    document.querySelector('.search-results')?.remove();
-    // Reloading forces /api/session to be checked again with the deleted cookie.
-    window.location.replace('/?signedout=1');
-  }catch(err){
-    console.error(err);
-    // Fail closed: hide the dashboard even if the network request fails.
-    setAuthenticated(false);
-    $('loginMessage').textContent='Signed out locally. Refresh to confirm the session ended.';
-  }finally{
-    if(btn){btn.disabled=false;btn.textContent='Sign Out';}
+
+function representationRows() {
+  const v = VIEW, dim = $('repDimension').value;
+  const served = new Map(); let matched = 0, unmatched = 0;
+  for (const k of v.uniq) {
+    const s = STUDENTS.get(k);
+    if (!s) { unmatched++; continue; }
+    matched++; served.set(s[dim], (served.get(s[dim]) || 0) + 1);
   }
+  const enrolled = new Map(); let enrTotal = 0;
+  for (const t of v.terms) for (const [g, n] of Object.entries(ENROLL[t]?.[dim] || {})) { enrolled.set(g, (enrolled.get(g) || 0) + n); enrTotal += n; }
+  const groups = [...new Set([...enrolled.keys(), ...served.keys()])];
+  const termEnr = v.singleTerm ? ENROLL[v.singleTerm]?.[dim] || {} : null;
+  const rows = groups.map(g => {
+    const s = served.get(g) || 0, e = enrolled.get(g) || 0;
+    const sShare = matched ? s / matched : 0, eShare = enrTotal ? e / enrTotal : 0;
+    const rate = termEnr && termEnr[g] ? s / termEnr[g] : null;
+    const idx = eShare ? sShare / eShare : null;
+    return { g, s, e, sShare, eShare, rate, idx, small: s > 0 && s < SUPPRESS };
+  }).sort((a, b) => b.eShare - a.eShare);
+  return { dim, rows, matched, unmatched };
 }
-function updateReportSummary(){
-  const total=sum(filteredData), p=$('programFilter').value||'All programs', st=$('serviceFilter').value||'All service types';
-  const pairs=[['Date Range',`${$('startDate').value||'Any'} to ${$('endDate').value||'Any'}`],['Program',p],['Service Type',st],['Total Services',fmt(total)],['Rows Included',fmt(filteredData.length)],['Unique Service Types',unique(filteredData.map(r=>r['Service Type'])).length]];
-  $('reportSummary').innerHTML=pairs.map(([a,b])=>`<div class="summary-item"><span>${a}</span><strong>${b}</strong></div>`).join('');
+
+function renderRepresentation() {
+  if (!VIEW) return;
+  const missing = [!STUDENTS.size && 'Student Attributes', !VIEW.terms.some(t => ENROLL[t]) && 'Enrollment'].filter(Boolean);
+  if (missing.length) {
+    $('repSubtitle').textContent = `${selLabel(VIEW.sel)} · share of students served compared with share enrolled`;
+    $('repTable').innerHTML = `<div class="empty">Upload ${missing.join(' and ')} to compare groups${missing.includes('Enrollment') && Object.keys(ENROLL).length ? ' (no enrollment for the selected semester)' : ''}.</div>`;
+    return;
+  }
+  const v = VIEW, { dim, rows, unmatched } = representationRows();
+  const label = DIMENSIONS.find(d => d[0] === dim)[1];
+  $('repSubtitle').textContent = `${selLabel(v.sel)} · ${label} · ${v.terms.length === 1 ? v.terms[0] : v.terms.length + ' semesters'} enrollment as the comparison`;
+  const max = Math.max(0.01, ...rows.map(r => Math.max(r.eShare, r.small ? 0 : r.sShare)));
+  const flag = r => r.small || r.idx == null ? '' : r.idx < 0.8 ? '<span class="flag under">▼ Under</span>' : r.idx > 1.25 ? '<span class="flag over">▲ Over</span>' : '<span class="flag even">● Even</span>';
+  $('repTable').innerHTML = `<table class="rep-table"><thead><tr><th>Group</th><th class="bars-col">Share</th><th class="num">Students served</th><th class="num">Participation rate</th><th class="num">Index</th><th></th></tr></thead><tbody>${
+    rows.map(r => `<tr title="${esc(r.g)}: ${r.small ? '<10' : fmt(r.s)} served (${r.small ? 'suppressed' : pct(r.sShare)}) vs ${pct(r.eShare)} of enrolled">
+      <td>${esc(r.g)}</td>
+      <td class="bars-col"><div class="pair-bars">
+        <div class="pb"><span class="pb-fill sw-b" style="width:${(r.eShare / max) * 100}%"></span><span class="pb-val">${pct(r.eShare)}</span></div>
+        <div class="pb"><span class="pb-fill sw-a" style="width:${r.small ? 0 : (r.sShare / max) * 100}%;${r.small ? "min-width:0" : ""}"></span><span class="pb-val">${r.small ? '—' : pct(r.sShare)}</span></div>
+      </div></td>
+      <td class="num">${safeCount(r.s)}</td>
+      <td class="num">${r.small ? '—' : r.rate == null ? '—' : pct(r.rate)}</td>
+      <td class="num">${r.small || r.idx == null ? '—' : r.idx.toFixed(2)}</td>
+      <td>${flag(r)}</td></tr>`).join('')
+  }</tbody></table>${unmatched ? `<p class="chart-note">${fmt(unmatched)} students had no matching attribute record and are left out of the shares.</p>` : ''}
+  ${v.singleTerm ? '' : '<p class="chart-note">Participation rate appears when the dates fall inside one semester.</p>'}`;
 }
-const SEARCH_ITEMS=[
-  {label:'Dashboard Overview',detail:'Dashboard',type:'page',value:'overview'},
-  {label:'Upload Data',detail:'Data',type:'page',value:'upload'},
-  {label:'Data History',detail:'Data',type:'page',value:'history'},
-  {label:'Reports',detail:'Data',type:'page',value:'reports'},
-  {label:'Help',detail:'System',type:'page',value:'help'},
-  {label:'Retriever CARE',detail:'Program',type:'program',value:'Retriever CARE'},
-  {label:'Essential Needs & Connections',detail:'Program',type:'program',value:'Essential Needs and Connections'},
-  {label:'Groceries',detail:'Service Type',type:'service',value:'Groceries'},
-  {label:'Toiletries',detail:'Service Type',type:'service',value:'Toiletries'},
-  {label:'Baby Items',detail:'Service Type',type:'service',value:'Baby Items'},
-  {label:'Meal Swipes',detail:'Service Type',type:'service',value:'Meal Swipes'},
-  {label:'Referral',detail:'Service Type',type:'service',value:'Referral'},
-  {label:'Support / Care Coordination',detail:'Service Type',type:'service',value:'Support / Care Coordination'}
+
+// ------------------------------------------------------------------ pages
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page'));
+  $(name + 'Page').classList.add('active-page');
+  document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === name));
+  if (innerWidth < 720) $('sidebar').classList.remove('open');
+}
+function selectUnit(u) { $('unitFilter').value = u; showPage('overview'); if (UNIT_AREA[u]) $('monthlyUnit').value = u; applyFilters(); }
+
+// ------------------------------------------------------------------ import (shared by upload and sample loading)
+/** Adds new service records; returns {added, dup, errors}. */
+function importRecords(rows) {
+  const existing = new Set(RECORDS.map(recKey));
+  let added = 0, dup = 0; const errors = [];
+  rows.forEach((r, i) => {
+    const k = r.Student_Key, d = normDate(r.Date);
+    let err = null;
+    if (CAMPUS_ID_RE.test(k)) err = `Student_Key "${k}" looks like a campus ID. Use the anonymous key instead.`;
+    else if (!KEY_RE.test(k)) err = `Student_Key "${k}" is not a valid anonymous key (S + 8 characters 0-9/a-f).`;
+    else if (!UNIT_AREA[r.Unit]) err = `Unit "${r.Unit}" is not one of the dashboard's units.`;
+    else if (!d) err = `Date "${r.Date}" is not a valid date.`;
+    else if (!r.Activity_Type) err = 'Activity_Type is empty.';
+    if (err) { errors.push(`Row ${i + 2}: ${err}`); return; }
+    const rec = { k, u: r.Unit, d, t: r.Activity_Type, term: termOf(d) }, key = recKey(rec);
+    if (existing.has(key)) { dup++; return; }
+    existing.add(key); RECORDS.push(rec); added++;
+  });
+  return { added, dup, errors };
+}
+/** Adds or replaces student attribute rows by Student_Key. */
+function importStudents(rows) {
+  let added = 0, updated = 0; const errors = [];
+  rows.forEach((r, i) => {
+    const k = r.Student_Key;
+    let err = null;
+    if (CAMPUS_ID_RE.test(k)) err = `Student_Key "${k}" looks like a campus ID. Use the anonymous key instead.`;
+    else if (!KEY_RE.test(k)) err = `Student_Key "${k}" is not a valid anonymous key.`;
+    else { const empty = DIMENSIONS.map(d => d[0]).filter(d => !r[d]); if (empty.length) err = `Empty value in ${empty.join(', ')}.`; }
+    if (err) { errors.push(`Row ${i + 2}: ${err}`); return; }
+    const rec = { Student_Key: k }; for (const [d] of DIMENSIONS) rec[d] = r[d];
+    if (STUDENTS.has(k)) updated++; else added++;
+    STUDENTS.set(k, rec);
+  });
+  return { added, updated, errors };
+}
+/** Replaces enrollment for every term that appears in the file. */
+function importEnrollment(rows) {
+  const valid = [], errors = [], dims = ['All', ...DIMENSIONS.map(d => d[0])];
+  rows.forEach((r, i) => {
+    let err = null;
+    if (!/^(Spring|Summer|Fall) \d{4}$/.test(r.Term)) err = `Term "${r.Term}" must look like "Fall 2026".`;
+    else if (!dims.includes(r.Dimension)) err = `Dimension "${r.Dimension}" must be one of: ${dims.join(', ')}.`;
+    else if (!r.Group) err = 'Group is empty.';
+    else if (!/^\d+$/.test(r.Enrolled)) err = `Enrolled "${r.Enrolled}" must be a whole number.`;
+    if (err) errors.push(`Row ${i + 2}: ${err}`); else valid.push(r);
+  });
+  const terms = [...new Set(valid.map(r => r.Term))];
+  for (const t of terms) delete ENROLL[t];
+  for (const r of valid) ((ENROLL[r.Term] ??= {})[r.Dimension] ??= {})[r.Group] = Number(r.Enrolled);
+  const noAll = terms.filter(t => !ENROLL[t].All);
+  return { added: valid.length, terms, errors, noAll };
+}
+
+// ------------------------------------------------------------------ upload
+function updateUploadHelp() {
+  const type = $('uploadType').value;
+  document.querySelectorAll('[data-help]').forEach(el => (el.hidden = el.dataset.help !== type));
+}
+async function uploadCSV() {
+  const f = $('csvFile').files[0], type = $('uploadType').value, cfg = UPLOAD_TYPES[type];
+  $('uploadErrors').innerHTML = '';
+  if (!f) { $('uploadMessage').textContent = 'Please choose a CSV file.'; return; }
+  const { headers, rows } = parseCSV(await f.text());
+  const lower = headers.map(h => h.toLowerCase().replace(/_/g, ' ').trim());
+  const pii = headers.filter((h, i) => PII_HEADERS.includes(lower[i]));
+  const missing = cfg.required.filter(c => !headers.includes(c));
+  if (pii.length) {
+    $('uploadMessage').textContent = `Upload rejected: the file has personal information columns (${pii.join(', ')}). Remove them and use Student_Key instead.`;
+    logUpload(cfg.label, f.name, 0, 'Rejected - personal information columns'); return;
+  }
+  if (missing.length) {
+    $('uploadMessage').textContent = `Upload rejected: this is not a ${cfg.label} file. Missing columns: ${missing.join(', ')}.`;
+    logUpload(cfg.label, f.name, 0, 'Rejected - missing columns'); return;
+  }
+  let msg, status, count, errors;
+  if (type === 'records') {
+    const r = importRecords(rows); errors = r.errors; count = r.added;
+    msg = `Service Records: ${fmt(rows.length)} rows checked, ${fmt(r.added)} new records added, ${fmt(r.dup)} duplicates skipped, ${fmt(r.errors.length)} invalid rows skipped.`;
+    status = (r.added ? 'Success' : r.dup ? 'Duplicate - skipped' : 'No valid rows') + (r.dup ? ` (${r.dup} duplicates)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    if (r.added) await persist('records');
+  } else if (type === 'students') {
+    const r = importStudents(rows); errors = r.errors; count = r.added + r.updated;
+    msg = `Student Attributes: ${fmt(rows.length)} rows checked, ${fmt(r.added)} new students added, ${fmt(r.updated)} updated, ${fmt(r.errors.length)} invalid rows skipped.`;
+    status = (count ? 'Success' : 'No valid rows') + (r.updated ? ` (${r.updated} updated)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    if (count) await persist('students');
+  } else {
+    const r = importEnrollment(rows); errors = r.errors; count = r.added;
+    msg = `Enrollment: ${fmt(rows.length)} rows checked, ${fmt(r.added)} rows loaded for ${r.terms.join(', ') || 'no terms'}${r.terms.length ? ' (replaced any earlier enrollment for these terms)' : ''}, ${fmt(r.errors.length)} invalid rows skipped.`;
+    if (r.noAll.length) errors.unshift(`Warning: no "All / All Students" row for ${r.noAll.join(', ')}. Participation rate will not show for these terms.`);
+    status = (count ? `Success - ${r.terms.join(', ')}` : 'No valid rows') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    if (count) await persist('enrollment');
+  }
+  $('uploadMessage').textContent = msg;
+  $('uploadErrors').innerHTML = errors.slice(0, 8).map(e => `<li>${esc(e)}</li>`).join('') + (errors.length > 8 ? `<li>…and ${errors.length - 8} more</li>` : '');
+  logUpload(cfg.label, f.name, count, status);
+  if (count) refreshAll(false);
+}
+
+function renderDataStatus() {
+  const terms = Object.keys(ENROLL);
+  const items = [
+    ['Service Records', RECORDS.length ? `${fmt(RECORDS.length)} records · ${MIN_DATE} to ${MAX_DATE}` : 'Not loaded'],
+    ['Student Attributes', STUDENTS.size ? `${fmt(STUDENTS.size)} students` : 'Not loaded'],
+    ['Enrollment', terms.length ? `${terms.length} semesters` : 'Not loaded'],
+  ];
+  $('dataStatus').innerHTML = items.map(([a, b]) => `<div class="summary-item"><span>${a}</span><strong class="${b === 'Not loaded' ? 'muted' : ''}">${esc(b)}</strong></div>`).join('');
+}
+
+function renderHistory() {
+  const h = getUploadHistory();
+  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td><button class="delete-history-btn" type="button" data-history-index="${i}">Delete</button></td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">No uploads yet.</td></tr>';
+  document.querySelectorAll('.delete-history-btn').forEach(btn => (btn.onclick = () => deleteHistoryEntry(Number(btn.dataset.historyIndex))));
+}
+function deleteHistoryEntry(i) {
+  const h = getUploadHistory(); const e = h[i]; if (!e) return;
+  if (!window.confirm(`Delete this Data History entry?\n\n${e.name}\n${e.date}\n\nThis only deletes the history log. Dashboard data will NOT be removed.`)) return;
+  h.splice(i, 1); saveUploadHistory(h); renderHistory();
+}
+
+// ------------------------------------------------------------------ reports
+function updateReportSummary() {
+  if (!$('reportSummary')) return;
+  if (!VIEW) { $('reportSummary').innerHTML = '<div class="summary-item"><span>Status</span><strong>No data yet</strong></div>'; return; }
+  const v = VIEW; let multi = 0; for (const k of v.uniq) if (v.units.get(k).size >= 2) multi++;
+  const enr = v.singleTerm ? ENROLL[v.singleTerm]?.All?.['All Students'] : null;
+  const pairs = [['Dates', `${v.start} to ${v.end}`], ['Unit', selLabel(v.sel)], ['Unique Students', fmt(v.uniq.size)],
+    ['Served by 2+ Units', safeCount(multi)], ['Participation Rate', enr ? pct(v.uniq.size / enr) : '–'], ['Total Interactions', fmt(v.win.length)]];
+  $('reportSummary').innerHTML = pairs.map(([a, b]) => `<div class="summary-item"><span>${a}</span><strong>${esc(b)}</strong></div>`).join('');
+}
+function downloadCSV(name, rows) {
+  const cell = x => { const s = String(x ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+  const blob = new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+const sup = n => (n > 0 && n < SUPPRESS ? '<10' : n);
+function exportReach() {
+  if (!VIEW) return alert('No data to export yet.');
+  const v = VIEW; const out = [['Term', 'Unit', 'Unique Students', 'Interactions', 'Students Using 2+ Units', 'Enrolled', 'Participation Rate']];
+  for (const term of v.terms) {
+    const [ts, te] = termBounds(term), s = ts > v.start ? ts : v.start, e = te < v.end ? te : v.end;
+    const rows = window_(s, e), units = new Map();
+    for (const r of rows) (units.get(r.k) || units.set(r.k, new Set()).get(r.k)).add(r.u);
+    const enr = ENROLL[term]?.All?.['All Students'] || '';
+    const line = (label, rs) => { const u = uniqueIn(rs); let m = 0; for (const k of u) if (units.get(k).size >= 2) m++;
+      out.push([term, label, sup(u.size), rs.length, sup(m), enr, enr && u.size >= SUPPRESS ? pct(u.size / enr) : '']); };
+    line(selLabel(v.sel), rows.filter(r => unitMatch(r.u, v.sel)));
+    if (!v.sel || v.sel.startsWith('area:')) for (const u of UNITS) if (unitMatch(u.name, v.sel)) line(u.name, rows.filter(r => r.u === u.name));
+  }
+  downloadCSV(`dos-reach-summary_${v.start}_${v.end}.csv`, out);
+}
+function exportRepresentation() {
+  if (!VIEW) return alert('No data to export yet.');
+  const v = VIEW, { dim, rows } = representationRows();
+  downloadCSV(`dos-representation_${dim}_${v.start}_${v.end}.csv`, [['Dates', 'Unit', 'Dimension', 'Group', 'Students Served', 'Share Served', 'Share Enrolled', 'Participation Rate', 'Index'],
+    ...rows.map(r => [`${v.start} to ${v.end}`, selLabel(v.sel), dim, r.g, sup(r.s), r.small ? '' : pct(r.sShare), pct(r.eShare), r.small || r.rate == null ? '' : pct(r.rate), r.small || r.idx == null ? '' : r.idx.toFixed(2)])]);
+}
+
+// ------------------------------------------------------------------ events
+function bindEvents() {
+  $('applyBtn').onclick = () => { if ($('termFilter').value !== 'all') { const t = termsInRange($('startDate').value, $('endDate').value); const [s, e] = t.length === 1 ? termBounds(t[0]) : []; $('termFilter').value = t.length === 1 && $('startDate').value === s && ($('endDate').value === e || $('endDate').value === MAX_DATE) ? t[0] : 'custom'; } applyFilters(); };
+  $('termFilter').onchange = e => { if (e.target.value !== 'custom') setTerm(e.target.value); };
+  ['startDate', 'endDate'].forEach(id => $(id).addEventListener('change', () => ($('termFilter').value = 'custom')));
+  $('unitFilter').onchange = e => { if (UNIT_AREA[e.target.value]) $('monthlyUnit').value = e.target.value; applyFilters(); };
+  $('monthlyUnit').onchange = renderMonthly;
+  $('repDimension').onchange = renderRepresentation;
+  $('programToggle').onclick = () => selectUnit('');
+  document.querySelectorAll('[data-page]').forEach(b => (b.onclick = () => showPage(b.dataset.page)));
+  document.addEventListener('click', e => {
+    const u = e.target.closest('[data-unit]'); if (u) { selectUnit(u.dataset.unit); return; }
+    const t = e.target.closest('[data-term]'); if (t) { setTerm(t.dataset.term); }
+  });
+  $('reportExportBtn').onclick = exportReach; $('repExportBtn').onclick = exportRepresentation;
+  $('uploadBtn').onclick = uploadCSV; $('uploadType').onchange = updateUploadHelp; updateUploadHelp();
+  document.querySelectorAll('.sample-btn').forEach(b => (b.onclick = loadSampleData));
+  $('clearDataBtn').onclick = clearAllData;
+  $('goUploadBtn').onclick = () => showPage('upload'); $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');
+}
+init().catch(err => { console.error(err); $('overviewSubtitle').textContent = 'Could not open browser storage. Use a normal (not private) browser window.'; });
+
+// ------------------------------------------------------------------ authentication
+async function checkSession() {
+  try {
+    const r = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
+    const j = await r.json(); setAuthenticated(Boolean(j.authenticated));
+    if (!j.authenticated) { $('loginPassword').value = ''; showPage('overview'); }
+  } catch { setAuthenticated(false); }
+}
+function setAuthenticated(ok) { $('loginPage').classList.toggle('hidden', ok); $('appShell').classList.toggle('hidden-app', !ok); }
+async function login() {
+  $('loginMessage').textContent = '';
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ email: $('loginEmail').value, password: $('loginPassword').value }) });
+  const j = await r.json();
+  if (r.ok) { setAuthenticated(true); showPage('overview'); } else $('loginMessage').textContent = j.message || 'Sign in failed.';
+}
+async function logout() {
+  const btn = $('signOutBtn'); btn.disabled = true; btn.textContent = 'Signing Out...';
+  try {
+    const r = await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) throw new Error('Logout request failed');
+    setAuthenticated(false); window.location.replace('/?signedout=1');
+  } catch (err) { console.error(err); setAuthenticated(false); $('loginMessage').textContent = 'Signed out locally. Refresh to confirm the session ended.'; }
+  finally { btn.disabled = false; btn.textContent = 'Sign Out'; }
+}
+
+// ------------------------------------------------------------------ search
+const SEARCH_ITEMS = () => [
+  ...[['Portfolio Overview', 'overview'], ['Upload Data', 'upload'], ['Data History', 'history'], ['Reports', 'reports'], ['Help', 'help']].map(([label, value]) => ({ label, detail: 'Page', type: 'page', value })),
+  ...UNITS.map(u => ({ label: u.name, detail: `Unit · ${u.area}`, type: 'unit', value: u.name })),
+  ...TERMS.map(t => ({ label: t.name, detail: 'Semester', type: 'term', value: t.name })),
 ];
-let activeSearchHits=[];
-function runSearchResult(item){
-  if(!item)return;
-  document.querySelector('.search-results')?.remove();
-  $('searchInput').value='';
-  if(item.type==='page'){
-    showPage(item.value);
-    if(item.value==='reports')updateReportSummary();
-  }else if(item.type==='program'){
-    showPage('overview');
-    $('programFilter').value=item.value;
-    // Reset Service Type so an old incompatible service filter cannot hide the program results.
-    $('serviceFilter').value='';
-    applyFilters();
-  }else if(item.type==='service'){
-    showPage('overview');
-    // Search by service across all programs unless the user later narrows Program manually.
-    $('programFilter').value='';
-    $('serviceFilter').value=item.value;
-    applyFilters();
-  }
-  window.scrollTo({top:0,behavior:'smooth'});
+let activeSearchHits = [];
+function runSearchResult(item) {
+  if (!item) return;
+  document.querySelector('.search-results')?.remove(); $('searchInput').value = '';
+  if (item.type === 'page') showPage(item.value);
+  else if (item.type === 'unit') selectUnit(item.value);
+  else { showPage('overview'); setTerm(item.value); }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function renderSearch(q){
+function renderSearch(q) {
   document.querySelector('.search-results')?.remove();
-  const term=q.trim().toLowerCase();
-  if(!term){activeSearchHits=[];return;}
-  activeSearchHits=SEARCH_ITEMS.filter(x=>`${x.label} ${x.detail}`.toLowerCase().includes(term)).slice(0,7);
-  const box=document.createElement('div');
-  box.className='search-results';
-  box.setAttribute('role','listbox');
-  box.innerHTML=activeSearchHits.length
-    ?activeSearchHits.map((x,i)=>`<button type="button" class="search-result" data-search-index="${i}" role="option"><strong>${x.label}</strong><small>${x.detail} · click to open</small></button>`).join('')
-    :'<div class="search-result search-empty">No matching page, program, or service type.</div>';
+  const term = q.trim().toLowerCase(); if (!term) { activeSearchHits = []; return; }
+  activeSearchHits = SEARCH_ITEMS().filter(x => `${x.label} ${x.detail}`.toLowerCase().includes(term)).slice(0, 7);
+  const box = document.createElement('div'); box.className = 'search-results'; box.setAttribute('role', 'listbox');
+  box.innerHTML = activeSearchHits.length ? activeSearchHits.map((x, i) => `<button type="button" class="search-result" data-search-index="${i}" role="option"><strong>${esc(x.label)}</strong><small>${esc(x.detail)} · click to open</small></button>`).join('')
+    : '<div class="search-result search-empty">No matching page, unit, or semester.</div>';
   document.body.appendChild(box);
 }
-function activateSearchIndex(i){runSearchResult(activeSearchHits[i]);}
-// Enhance existing render/show functions without changing the shared filtered-data model.
-const _renderAll=renderAll; renderAll=function(){_renderAll(); if($('reportSummary'))updateReportSummary();};
-const _showPage=showPage; showPage=function(name){_showPage(name); if(name==='reports')updateReportSummary();};
-
-$('loginBtn').onclick=login;
-$('loginPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
-$('signOutBtn').addEventListener('click',e=>{e.preventDefault();logout();});
-$('searchInput').oninput=e=>renderSearch(e.target.value);
-$('searchInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&activeSearchHits.length){e.preventDefault();activateSearchIndex(0);}if(e.key==='Escape')document.querySelector('.search-results')?.remove();});
-document.addEventListener('click',e=>{const hit=e.target.closest('[data-search-index]');if(hit){e.preventDefault();activateSearchIndex(Number(hit.dataset.searchIndex));return;}if(!e.target.closest('.search')&&!e.target.closest('.search-results'))document.querySelector('.search-results')?.remove();});
+$('loginBtn').onclick = login;
+$('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+$('signOutBtn').addEventListener('click', e => { e.preventDefault(); logout(); });
+$('searchInput').oninput = e => renderSearch(e.target.value);
+$('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter' && activeSearchHits.length) { e.preventDefault(); runSearchResult(activeSearchHits[0]); } if (e.key === 'Escape') document.querySelector('.search-results')?.remove(); });
+document.addEventListener('click', e => {
+  const hit = e.target.closest('[data-search-index]'); if (hit) { e.preventDefault(); runSearchResult(activeSearchHits[Number(hit.dataset.searchIndex)]); return; }
+  if (!e.target.closest('.search') && !e.target.closest('.search-results')) document.querySelector('.search-results')?.remove();
+});
 checkSession();

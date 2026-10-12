@@ -1,4 +1,4 @@
-"""Retriever Essentials Sprint 2 server for local development and Render deployment."""
+"""Dean of Students Impact Dashboard server for local development and Render deployment."""
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from http.cookies import SimpleCookie
@@ -67,7 +67,7 @@ if __name__ == "__main__":
     port=get_port()
     host="0.0.0.0"
     print("="*58)
-    print("Retriever Essentials Sprint 2 server is running")
+    print("Dean of Students Impact Dashboard server is running")
     print(f"Local URL: http://127.0.0.1:{port}")
     print(f"Demo login: {DEMO_EMAIL} / {DEMO_PASSWORD}")
     print("Press Ctrl+C to stop the server.")

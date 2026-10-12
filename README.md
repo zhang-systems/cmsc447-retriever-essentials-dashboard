@@ -1,13 +1,13 @@
-# Retriever Essentials Dashboard — Sprint 2
+# Dean of Students Impact Dashboard — Sprint 2
 
 **CMSC 447 — Software Engineering I, Fall 2026**  
 **Team 8:** Zheng Zhang · Mustabshirah Musarrat · Darren Ho
 
-A centralized staff/admin dashboard for UMBC Retriever Support Services. Sprint 2 moves the project from the Sprint 1 requirements/design prototype into an integrated working dashboard with filtering, visualization, CSV upload, duplicate prevention, history, reporting, search, and access-control demonstration.
+A centralized, privacy-safe staff/admin dashboard for the UMBC Dean of Students portfolio. Sprint 2 moves the project from the Sprint 1 requirements/design prototype into a working dashboard that shows unique student reach, overlap between units, demand over the academic calendar, and representation compared with enrollment. It is built on standardized CSV uploads that departments can keep using after the class ends.
 
 > **Demo Data Notice:** All dashboard data is synthetic and used for demonstration purposes only. It does not represent actual UMBC student data.
 
-##  Live Sprint 2 Demo
+## Live Sprint 2 Demo
 
 **Open the current Sprint 2 dashboard:**  
 https://cmsc447-retriever-essentials-sprint2.onrender.com/
@@ -18,63 +18,102 @@ https://cmsc447-retriever-essentials-sprint2.onrender.com/
 
 | Sprint 1 — Foundation | Sprint 2 — Implementation |
 | --- | --- |
-| Requirements and stakeholder expectations | Working integrated dashboard |
-| User stories and epics | Functional filters and KPI calculations |
-| Sample CSV structure | CSV upload and duplicate prevention |
-| Dashboard prototype | Dynamic charts and recent-data table |
-| UML / ER / architecture design | Search, reports, history, and sign-in/out |
-| Initial visualization design | Cross-year data and Year-over-Year comparison |
+| Requirements and stakeholder expectations | Working portfolio dashboard for 7 Dean of Students units |
+| User stories and epics | Unique students, multi-unit overlap, and participation rate |
+| Sample CSV structure | Three standardized uploads: Service Records, Student Attributes, Enrollment |
+| Dashboard prototype | Dynamic charts: reach by unit, reach by semester, first-time vs returning |
+| UML / ER / architecture design | Representation vs enrollment with small-cell privacy protection |
+| Initial visualization design | Upload validation, duplicate prevention, history, reports, search, sign-in/out |
+
+## Stakeholder Update (October 2026)
+
+After meeting with Dr. Diaz, the stakeholders shared this problem statement:
+
+> The Dean of Students portfolio's seven units serve thousands of students each year, but their data sits in disconnected systems with no shared view of reach, demand, or overlap. The dashboard should provide a single, privacy-safe view of portfolio-level reach and unit-level trends, built on standardized uploads that departments can sustain after the class ends.
+
+We were asked to build our own simulated dataset and keep moving. Here is where each sample question is answered:
+
+| Stakeholder question | Where to look |
+| --- | --- |
+| 1. How many unique students does the portfolio reach each semester, and how many are served by more than one unit? | KPIs **Unique Students Reached** and **Served by 2+ Units**; **Reach by Semester**; **How Many Units Does Each Student Use?** with the most common unit pairs |
+| 2. Which student populations are underrepresented relative to enrollment? | **Representation vs Enrollment** with All units selected. Groups with an index below 0.80 are flagged *Under* |
+| 3. Retriever Essentials: unique and repeat students each month, and how demand changes across the academic calendar | **First-time vs Returning Students by Month** with Retriever Essentials selected; semester labels sit under the months |
+| 4. What share of students take part in engagement programs, and are Mosaic, Graduate Student Life, and the Pride Center reaching their populations? | Select *All Engagement & Belonging units* to see the **Participation Rate**; select one unit and use **Representation vs Enrollment** |
 
 ## Sprint 2 Goals
 
-- Turn the Sprint 1 dashboard prototype into a functional staff/admin demo.
-- Centralize synthetic service data for Retriever CARE and Essential Needs & Connections.
-- Allow administrators to filter information by date, program, and service type.
-- Calculate dashboard KPIs from the currently filtered records.
-- Support standardized CSV upload while preventing duplicate records.
-- Provide data history, reporting, export, search, and navigation features.
-- Improve usability for nontechnical users through clear labels, charts, tables, and help content.
+- Turn the Sprint 1 prototype into a working staff/admin dashboard.
+- Answer the stakeholders' four sample questions with simulated data.
+- Count **unique students**, not just service totals, while keeping students anonymous.
+- Let departments upload standardized CSV files that are validated and checked for duplicates.
+- Compare the students served with the students enrolled, by semester and by group.
+- Protect privacy: no names or campus IDs, and small groups are hidden.
+- Keep the dashboard usable for nontechnical staff with clear labels, charts, and help content.
 
 ## Implemented Features
 
 - Staff demo **Sign In / Sign Out**
-- **Search** with clickable navigation and filter actions
-- **Month / Quarter / Year** time views
-- **Start Date / End Date** filtering
-- **Program** and **Service Type** filtering
-- Dynamic KPI cards:
-  - Total Services
-  - Essential Needs
-  - Retriever CARE
-  - Service Types
-- KPI calculation equations displayed on the dashboard
-- Service Type comparison visualization
-- Service Usage Over Time visualization
-- **Year-over-Year Comparison** for the same period across available years
-- Standardized **CSV Upload**
-- **Duplicate Prevention** using `Department + Date + Service Type + Count`
-- **Data History** with import status and actions
-- **Recent Data** table with independent vertical scrolling and sticky header
-- **Reports** with current filter summary and CSV export
+- **Search** for pages, units, and semesters
+- **Semester** filter (Spring / Summer / Fall) plus **Start Date / End Date**
+- **Unit** filter: all units, one area (Basic Needs or Engagement & Belonging), or one unit
+- KPI cards:
+  - Unique Students Reached (with change vs the same dates last year)
+  - Served by 2+ Units
+  - Participation Rate (unique students ÷ students enrolled that semester)
+  - Total Interactions
+- **Unique Students by Unit**, with change vs the same dates last year
+- **How Many Units Does Each Student Use?** and the most common unit pairs
+- **Reach by Semester** with the share of enrolled students reached
+- **First-time vs Returning Students by Month** for any unit
+- **Representation vs Enrollment** by Level, Race / Ethnicity, First-Generation, Pell, Residency, Transfer, or College
+- **Small-cell suppression:** any group under 10 students is shown as `<10`
+- Dashboard **starts empty**; three upload types fill it, or **Load Sample Data** fills it in one click
+- **Upload validation:** rejects files with name, campus ID, or email columns; checks each row's key, unit, date, and activity
+- **Duplicate Prevention** using `Student_Key + Unit + Date + Activity_Type`
+- **Data History** with file type, records imported, and status
+- **Reports** with a filter summary and two exports (reach summary and representation table), counts only
 - **Help** page
-- Included synthetic 2025 and 2026 datasets for demonstration/testing
+- Data saved in the browser (IndexedDB), with **Clear All Data**
+
+## Data: Three Uploads
+
+| File type | Who provides it | Columns | What happens on upload |
+| --- | --- | --- | --- |
+| 1. Service Records | Each unit | Student_Key, Unit, Date, Activity_Type | New rows are added; duplicates are skipped |
+| 2. Student Attributes | Institutional Research | Student_Key, Level, College, First_Gen, Pell_Eligible, Race_Ethnicity, Residency, Transfer | New students are added; an existing key is updated |
+| 3. Enrollment | Institutional Research | Term, Dimension, Group, Enrolled | Replaces the numbers for every term in the file |
+
+- With only Service Records loaded, reach, overlap, and the monthly chart work. Participation rate needs Enrollment. Representation needs Student Attributes and Enrollment. The dashboard says which file is missing instead of showing a misleading 0.
+- **Student_Key** is an anonymous ID (for example `S3fa91c0e`). Every unit makes it from the campus ID with the same secret salt using `tools/make_student_key.py`, so the same student gets the same key in every unit's file.
+
+### Sample data (synthetic)
+
+`frontend/data/sample/` (regenerate with `python tools/generate_synthetic_data.py`; the seed is fixed):
+
+- `service_records.csv`: about 8,900 interactions, Jan 2025 – Sep 2026, for a campus of about 2,900 students (20% of UMBC's size)
+- `students.csv`: attributes for the about 2,300 students in the records
+- `enrollment.csv`: headcount per semester and group (6 semesters)
+
+`sample_uploads/` (for the demo):
+
+- `portfolio_2026-10-01_to_2026-10-09.csv`: new October records (upload once to add, again to see duplicates skipped)
+- `test_invalid_rows.csv`: bad key, unknown unit, bad date, empty activity
+- `test_contains_pii.csv`: has Student Name and Email columns; the whole file is rejected
 
 ## Dashboard Workflow
 
 ```text
 Sign In
    ↓
-Dashboard Overview
-   ↓
-Select Time / Date / Program / Service Type
-   ↓
-Apply Filters
-   ↓
-KPI Cards + Charts + Recent Data Update
-   ↓
-Upload CSV
+Upload Data (Service Records → Student Attributes → Enrollment)
    ↓
 Validate + Check Duplicates
+   ↓
+Portfolio Overview
+   ↓
+Select Semester / Dates / Unit
+   ↓
+KPI Cards + Unit, Overlap, Semester, Monthly, and Representation Charts Update
    ↓
 Data History
    ↓
@@ -85,61 +124,68 @@ Sign Out
 
 ## Sprint 2 User Stories Demonstrated
 
-- **Centralized dashboard:** As an authorized staff member, I want to view service data in one dashboard so that I can understand service activity without accessing multiple systems.
-- **CSV upload:** As an authorized staff member, I want to upload standardized CSV data so that new service records can be added to the dashboard.
-- **Time filtering:** As an administrator, I want to select a time period so that I can analyze service activity for a specific period.
-- **Service comparison:** As a staff member, I want to compare service types so that I can understand differences in service usage.
-- **Trend visualization:** As a staff member, I want to view service usage over time so that I can identify trends.
-- **Reporting:** As an administrator, I want to export the currently filtered data so that I can use it for reporting.
+- **Portfolio reach:** As the Dean of Students, I want to see how many unique students our units reach each semester so that I can report the portfolio's impact.
+- **Overlap:** As the Dean of Students, I want to see how many students use more than one unit so that I can understand shared need and coordinate services.
+- **Demand over time:** As the Retriever Essentials director, I want to see first-time and returning students by month so that I can plan staffing and supplies around the academic calendar.
+- **Representation:** As an administrator, I want to compare the students we serve with enrollment so that I can find underrepresented populations.
+- **Standardized upload:** As a unit staff member, I want to upload a standard CSV without student names or IDs so that our data is added safely and is not counted twice.
+- **Privacy-safe reporting:** As an administrator, I want to export summary counts with small groups hidden so that I can share reports without exposing individual students.
 
 ## Testing Performed
 
 Sprint 2 testing focuses on the integrated user workflow:
 
 - Sign-in / sign-out behavior
-- Date, program, and service-type filters
-- KPI calculations after all active filters are applied
-- Month / Quarter / Year views
-- Cross-year data and Year-over-Year comparison
-- Valid CSV upload
-- Duplicate CSV upload and duplicate skipping
-- Data History updates
-- Search result navigation/actions
-- Recent Data scrolling
-- Filtered report export
+- Empty start: all KPIs show 0 and each chart shows an upload message
+- Uploading each of the three file types, and rejecting a file uploaded under the wrong type
+- Missing-file messages (for example, Participation Rate before Enrollment is uploaded)
+- Rejecting files with personal information columns
+- Rejecting invalid rows (campus-ID-like key, unknown unit, bad date, empty activity)
+- Duplicate upload and duplicate skipping
+- Data persists after a page reload; Clear All Data empties the dashboard
+- Semester, date, and unit filters
+- KPI values checked against an independent Python calculation (unique students, multi-unit students, interactions)
+- Small-cell suppression (`<10`)
+- Search navigation, Data History, and both report exports
 
 ## Technical Stack
 
 | Component | Technology |
 | --- | --- |
 | Frontend | HTML + CSS + JavaScript |
-| Visualization | Chart.js |
-| Backend / Local Server | Python |
-| Data Input | CSV |
-| Prototype Storage | Browser `localStorage` |
+| Visualization | Custom HTML/CSS charts |
+| Backend / Local Server | Python (standard library only) |
+| Data Input | CSV (three standardized file types) |
+| Prototype Storage | Browser IndexedDB |
+| Synthetic Data / Key Tools | Python scripts in `tools/` |
 | Deployment | Render |
 | Project Management | JIRA + GitHub |
 | Communication | Microsoft Teams / Discord |
 
-> **Sprint 2 prototype note:** uploaded records and upload history are currently stored in browser `localStorage`. This is suitable for the Sprint 2 demonstration but is not yet a production persistent database.
+> **Sprint 2 prototype note:** data is stored in the browser's IndexedDB, so each browser keeps its own copy and data is not shared between users. This is suitable for the Sprint 2 demonstration but is not yet a production shared database.
 
 ## Project Structure
 
 ```text
-CMSC447-Retriever-Essentials-Sprint2/
+cmsc447-retriever-essentials-dashboard/
 ├── backend/
-│   ├── database/
-│   ├── routes/
+│   ├── app.py                         Sprint 1 Flask prototype (old schema, not used)
 │   └── server/
-│       └── server.py
+│       └── server.py                  Serves the dashboard + demo sign-in
 ├── frontend/
 │   ├── data/
-│   │   ├── umbc_rss_synthetic_12_months_2025.csv
-│   │   └── umbc_rss_synthetic_12_months_2026.csv
+│   │   └── sample/
+│   │       ├── service_records.csv
+│   │       ├── students.csv
+│   │       └── enrollment.csv
 │   ├── src/
 │   │   ├── app.js
 │   │   └── styles.css
 │   └── index.html
+├── sample_uploads/                    Demo and test upload files
+├── tools/
+│   ├── generate_synthetic_data.py     Rebuilds the sample data
+│   └── make_student_key.py            Turns campus IDs into anonymous keys
 ├── render.yaml
 ├── requirements.txt
 └── README.md
@@ -166,6 +212,14 @@ Email: staff@umbc.edu
 Password: Retriever2026!
 ```
 
+## Make an Upload File from a Unit's Export
+
+```powershell
+python tools/make_student_key.py unit_export.csv upload.csv --id-column "Campus ID" --salt-file salt.txt
+```
+
+`unit_export.csv` needs a campus ID column plus `Unit`, `Date`, and `Activity_Type`. The ID column is replaced by `Student_Key`. Keep `salt.txt` private and never commit it.
+
 ## Deploy to Render
 
 The repository includes `render.yaml` and is prepared for a Render Web Service.
@@ -191,17 +245,25 @@ Sprint 1 is preserved as the earlier prototype/foundation version, while `main` 
 
 ## Suggested Sprint 2 Demo Flow
 
-1. Sign in with the demo staff account.
-2. Show the Overview page and explain the four KPI cards.
-3. Change date, program, and service-type filters and show that KPIs/charts update together.
-4. Use Search and click a result to demonstrate navigation/filter actions.
-5. Upload the included 2025 synthetic CSV.
-6. Upload the same file again to demonstrate duplicate prevention.
-7. Open Data History and explain imported vs. skipped records.
-8. Return to Overview and demonstrate Year-over-Year comparison.
-9. Open Reports and export the current filtered data.
-10. Sign out.
+1. Sign in with the demo staff account. Show that the dashboard starts empty.
+2. On Upload Data, upload `service_records.csv` as **Service Records**. Show that reach and overlap appear, but Participation Rate asks for Enrollment.
+3. Upload `students.csv` as **Student Attributes** and `enrollment.csv` as **Enrollment**.
+4. On the Overview, explain the four KPI cards for the current semester (Question 1).
+5. Show **Representation vs Enrollment** for All units (Question 2).
+6. Select Retriever Essentials and show **First-time vs Returning by Month** (Question 3).
+7. Select Graduate Student Life or Mosaic Center and show its representation table (Question 4).
+8. Upload `sample_uploads/portfolio_2026-10-01_to_2026-10-09.csv`, then upload it again to show duplicates skipped.
+9. Upload `test_contains_pii.csv` and `test_invalid_rows.csv` to show the privacy and row checks.
+10. Open Data History, then Reports, and export the reach summary.
+11. Sign out.
+
+## Assumptions to Confirm with Stakeholders
+
+- **The seven units.** We used Retriever Essentials, Retriever CARE, Off-Campus Student Services, Mosaic Center, Pride Center, Graduate Student Life, and Student Organizations. The list is in `UNITS` at the top of `frontend/src/app.js`.
+- **Semester dates:** Spring = Jan 1 – May 31, Summer = Jun 1 – Aug 15, Fall = Aug 16 – Dec 31.
+- **Anonymous key:** all units agree to use the same secret salt.
+- **Pride Center:** the institution does not hold sexual orientation or gender identity data, so the dashboard cannot measure whether the Pride Center reaches LGBTQ+ students.
 
 ## Sprint 2 → Next Sprint
 
-Potential next steps include stakeholder feedback, stronger role/permission enforcement, persistent server-side database storage, additional validation and automated testing, and continued UI/UX refinement based on Sprint 2 demo feedback.
+Next steps include confirming the unit list and data fields with stakeholders, replacing browser storage with a shared server-side database, role-based permissions so each unit uploads only its own data, hiding percentages that could reveal a suppressed group, more automated testing, and continued UI/UX refinement based on demo feedback.

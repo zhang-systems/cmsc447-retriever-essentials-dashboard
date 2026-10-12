@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UMBC | Retriever Essentials</title>
-  <link rel="stylesheet" href="src/styles.css?v=4.0" />
+  <title>UMBC | Dean of Students Impact Dashboard</title>
+  <link rel="stylesheet" href="src/styles.css?v=5.1" />
 </head>
 <body>
   <section id="loginPage" class="login-screen">
     <div class="login-card">
-      <div class="login-brand"><span>UMBC</span><b>|</b> Retriever Essentials</div>
-      <h1>Staff Sign In</h1><p>Sign in to access the staff/admin dashboard.</p>
+      <div class="login-brand"><span>UMBC</span><b>|</b> Dean of Students</div>
+      <h1>Staff Sign In</h1><p>Sign in to access the portfolio impact dashboard.</p>
       <label>Email<input id="loginEmail" type="email" value="staff@umbc.edu" autocomplete="username" /></label>
       <label>Password<input id="loginPassword" type="password" value="Retriever2026!" autocomplete="current-password" /></label>
       <button id="loginBtn" class="gold-btn login-btn">Sign In</button>
@@ -18,85 +18,175 @@
       <div class="demo-note"><strong>Demo account</strong><br>staff@umbc.edu<br>Retriever2026!</div>
     </div>
   </section>
+
   <div id="appShell" class="app-shell hidden-app">
   <header class="topbar">
     <button id="menuBtn" class="icon-btn mobile-only" aria-label="Toggle navigation">☰</button>
-    <div class="brand"><span class="brand-umbc">UMBC</span><span class="brand-divider">|</span><span>Retriever Essentials</span></div>
+    <div class="brand"><span class="brand-umbc">UMBC</span><span class="brand-divider">|</span><span>Dean of Students Impact Dashboard</span></div>
     <div class="top-actions"><label class="search"><span>⌕</span><input id="searchInput" placeholder="Search" aria-label="Search" /></label><button id="signOutBtn" class="signout">Sign Out</button></div>
   </header>
 
   <aside id="sidebar" class="sidebar">
     <nav>
       <div class="nav-section">DASHBOARD</div>
-      <button class="nav-item active" data-page="overview">▦ <span>Overview</span></button>
-      <div class="nav-section">PROGRAMS</div>
-      <button id="programToggle" class="nav-item">▾ <span>Programs</span></button>
-      <div id="programChildren" class="nav-children">
-        <button class="nav-child" data-program="Retriever CARE">Retriever CARE</button>
-        <button class="nav-child" data-program="Essential Needs and Connections">Essential Needs &amp; Connections</button>
-      </div>
+      <button class="nav-item active" data-page="overview">▦ <span>Portfolio Overview</span></button>
+      <div class="nav-section">UNITS</div>
+      <button id="programToggle" class="nav-item">▾ <span>All Units</span></button>
+      <div id="programChildren" class="nav-children"></div>
       <div class="nav-section">DATA</div>
       <button class="nav-item" data-page="upload">↑ <span>Upload Data</span></button>
       <button class="nav-item" data-page="history">▤ <span>Data History</span></button>
       <button class="nav-item" data-page="reports">▥ <span>Reports</span></button>
       <div class="nav-section">SYSTEM</div>
       <button class="nav-item" data-page="help">? <span>Help</span></button>
-
     </nav>
   </aside>
 
   <main class="main">
+    <!-- ================= OVERVIEW ================= -->
     <section id="overviewPage" class="page active-page">
-      <div class="page-title"><h1>Dashboard Overview</h1><p>View and analyze service data for UMBC Retriever Essentials</p></div>
+      <div class="page-title"><h1 id="overviewTitle">Portfolio Overview</h1><p id="overviewSubtitle">Unique reach, overlap, and representation across Dean of Students units</p></div>
+
+      <div id="emptyState" class="empty-banner" hidden>
+        <div><strong>No data yet.</strong> Upload Service Records, Student Attributes, and Enrollment on the Upload page, or load the synthetic sample to explore the dashboard.</div>
+        <div class="btn-row"><button class="gold-btn sample-btn" type="button">Load Sample Data</button><button id="goUploadBtn" class="outline-btn" type="button">Go to Upload</button></div>
+      </div>
 
       <section class="filter-card">
         <div class="filter-grid">
-          <div><label>Time View</label><div class="segmented"><button class="time-btn active" data-view="month">Month</button><button class="time-btn" data-view="quarter">Quarter</button><button class="time-btn" data-view="year">Year</button></div></div>
+          <div><label for="termFilter">Semester</label><select id="termFilter"></select></div>
           <div><label for="startDate">Start Date</label><input id="startDate" type="date" /></div>
           <div><label for="endDate">End Date</label><input id="endDate" type="date" /></div>
-          <div><label for="programFilter">Department / Program</label><select id="programFilter"><option value="">All</option></select></div>
-          <div><label for="serviceFilter">Service Type</label><select id="serviceFilter"><option value="">All</option></select></div>
+          <div><label for="unitFilter">Unit</label><select id="unitFilter"></select></div>
           <button id="applyBtn" class="gold-btn">Apply</button>
         </div>
       </section>
 
       <section class="kpi-grid">
-        <article class="kpi"><div class="kpi-icon">↗</div><div class="kpi-content"><div id="totalServices" class="kpi-value">0</div><div class="kpi-label">Total Services</div><div id="totalEquation" class="kpi-equation" title="Sum of the Count field for all records matching the selected filters.">Σ Count = 0</div></div></article>
-        <article class="kpi"><div class="kpi-icon">▣</div><div class="kpi-content"><div id="essentialNeeds" class="kpi-value">0</div><div class="kpi-label">Essential Needs</div><div id="essentialEquation" class="kpi-equation" title="Sum of Count for filtered Essential Needs and Connections records.">Σ Essential Needs Count = 0</div></div></article>
-        <article class="kpi"><div class="kpi-icon">♡</div><div class="kpi-content"><div id="careServices" class="kpi-value">0</div><div class="kpi-label">Retriever CARE</div><div id="careEquation" class="kpi-equation" title="Sum of Count for filtered Retriever CARE records.">Σ Retriever CARE Count = 0</div></div></article>
-        <article class="kpi"><div class="kpi-icon">▤</div><div class="kpi-content"><div id="serviceTypes" class="kpi-value">0</div><div class="kpi-label">Service Types</div><div id="typesEquation" class="kpi-equation" title="Number of distinct Service Type values after all selected filters are applied.">Unique Service Types = 0</div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Unique Students Reached</div><div id="kpiUnique" class="kpi-value">–</div><div id="kpiUniqueNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Served by 2+ Units</div><div id="kpiMulti" class="kpi-value">–</div><div id="kpiMultiNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Participation Rate</div><div id="kpiRate" class="kpi-value">–</div><div id="kpiRateNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Total Interactions</div><div id="kpiVisits" class="kpi-value">–</div><div id="kpiVisitsNote" class="kpi-note"></div></div></article>
       </section>
 
       <section class="chart-grid">
-        <article class="card"><h2>Service Type Comparison</h2><p class="card-subtitle">Services provided in the selected period</p><div id="barChart" class="bar-chart"></div></article>
-        <article class="card"><h2>Service Usage Over Time</h2><p class="card-subtitle">Service Count</p><div id="timeChart" class="time-chart"></div></article>
+        <article class="card">
+          <h2>Unique Students by Unit</h2>
+          <p class="card-subtitle">Selected dates · change compares the same dates one year earlier · click a unit to filter</p>
+          <div id="unitChart"></div>
+        </article>
+        <article class="card">
+          <h2>How Many Units Does Each Student Use?</h2>
+          <p id="overlapSubtitle" class="card-subtitle">Students reached in the selected dates, by number of units used</p>
+          <div id="overlapCounts"></div>
+          <h3 class="mini-head" id="pairsHead">Most common unit pairs</h3>
+          <div id="overlapPairs"></div>
+        </article>
       </section>
 
-      <section class="card yoy-card">
+      <section class="card wide-card">
         <div class="card-heading">
-          <div>
-            <h2>Year-over-Year Comparison</h2>
-            <p id="yoySubtitle" class="card-subtitle">Compare the same selected date window across available years.</p>
-          </div>
-          <div id="yoyCombined" class="yoy-combined"></div>
+          <div><h2>Reach by Semester</h2><p class="card-subtitle" id="termTrendSubtitle">Unique students each semester and share of enrolled students reached</p></div>
         </div>
-        <div id="yoyChart" class="yoy-chart"></div>
-        <p class="yoy-note">Uses the current Program and Service Type filters, but compares the same month/day range across every year in the dataset.</p>
+        <div id="termChart" class="col-chart"></div>
       </section>
 
-      <section class="bottom-grid">
-        <article class="card recent-card"><div class="card-heading"><div><h2>Recent Data</h2><p class="card-subtitle">All records from the selected data — scroll to view all</p></div><button id="exportBtn" class="outline-btn">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Department / Program</th><th>Service Type</th><th>Count</th></tr></thead><tbody id="recentBody"></tbody></table></div></article>
-        <article class="card"><h2>Service Programs</h2><p class="card-subtitle">Service totals for the selected period</p><div id="programSummary" class="program-summary"></div></article>
+      <section class="card wide-card">
+        <div class="card-heading">
+          <div><h2>First-time vs Returning Students by Month</h2><p class="card-subtitle">All months on record · first-time = first ever visit to this unit · bold labels mark where each semester starts</p></div>
+          <div class="inline-control"><label for="monthlyUnit">Unit</label><select id="monthlyUnit"></select></div>
+        </div>
+        <div class="legend"><span><i class="sw sw-a"></i>First-time</span><span><i class="sw sw-b"></i>Returning</span></div>
+        <div id="monthlyChart" class="col-chart stacked"></div>
+        <div id="monthlyNote" class="chart-note"></div>
       </section>
+
+      <section class="card wide-card">
+        <div class="card-heading">
+          <div><h2>Representation vs Enrollment</h2><p class="card-subtitle" id="repSubtitle">Share of students served compared with share of students enrolled</p></div>
+          <div class="inline-control"><label for="repDimension">Compare by</label><select id="repDimension"></select></div>
+        </div>
+        <div class="legend"><span><i class="sw sw-b"></i>% of enrolled</span><span><i class="sw sw-a"></i>% of students served</span></div>
+        <div id="repTable" class="table-wrap"></div>
+        <p class="chart-note">Index = share served ÷ share enrolled. Below 0.80 is flagged <b>▼ Under</b>; above 1.25 is <b>▲ Over</b>. Groups with fewer than 10 students served are shown as &lt;10 to protect privacy.</p>
+      </section>
+
+      <p class="data-notice">All data shown is synthetic and does not represent actual UMBC students.</p>
     </section>
 
-    <section id="uploadPage" class="page"><div class="page-title"><h1>Upload Data</h1><p>Append a CSV dataset to the dashboard.</p></div><article class="card upload-box"><input id="csvFile" type="file" accept=".csv" /><button id="uploadBtn" class="gold-btn">Upload CSV</button><p id="uploadMessage" class="status-text"></p><p class="hint">Required columns: Department, Date, Service Type, Count. Food Weight is optional.</p></article></section>
-    <section id="historyPage" class="page"><div class="page-title"><h1>Data History</h1><p>Datasets imported in this browser.</p></div><article class="card"><div class="table-wrap"><table><thead><tr><th>Upload Date</th><th>File Name</th><th>Records Imported</th><th>Status</th><th>Actions</th></tr></thead><tbody id="historyBody"></tbody></table></div></article></section>
-    <section id="reportsPage" class="page"><div class="page-title"><h1>Reports</h1><p>Review the active filters before exporting the current dashboard data.</p></div><article class="card report-card"><h2>Current Filter Summary</h2><div id="reportSummary" class="report-summary"></div><button id="reportExportBtn" class="gold-btn">Export Current Report (CSV)</button></article></section>
-    <section id="helpPage" class="page"><div class="page-title"><h1>Help</h1><p>Quick guide for staff using Retriever Essentials.</p></div><div class="help-grid"><article class="card"><h2>Filters</h2><p>Choose a date range, program, and service type, then select Apply. Every dashboard component uses the same filtered data.</p></article><article class="card"><h2>KPI Calculations</h2><p><strong>Total Services</strong> = Σ Count.<br><strong>Essential Needs</strong> = Σ Count for Essential Needs and Connections.<br><strong>Retriever CARE</strong> = Σ Count for Retriever CARE.<br><strong>Service Types</strong> = distinct Service Type count.</p></article><article class="card"><h2>Upload & Duplicates</h2><p>CSV uploads append only new records. A duplicate is detected by Department + Date + Service Type + Count and is skipped.</p></article><article class="card"><h2>Data History & Reports</h2><p>Data History shows import results. Reports exports the currently filtered rows as CSV.</p></article><article class="card"><h2>Year-over-Year Comparison</h2><p>Select a date range within one year, such as Jan 1–30. The comparison applies the same month/day window to every available year while keeping the current Program and Service Type filters.</p></article></div></section>
+    <!-- ================= UPLOAD ================= -->
+    <section id="uploadPage" class="page">
+      <div class="page-title"><h1>Upload Data</h1><p>Load the three data files the dashboard needs. Data is saved in this browser.</p></div>
+
+      <article class="card upload-status">
+        <h2>Data Loaded</h2>
+        <div id="dataStatus" class="report-summary three"></div>
+        <div class="btn-row"><button class="outline-btn sample-btn" type="button">Load Sample Data</button><button id="clearDataBtn" class="danger-btn" type="button">Clear All Data</button></div>
+      </article>
+
+      <article class="card upload-box">
+        <label class="field-label" for="uploadType">File type</label>
+        <select id="uploadType" class="field-select">
+          <option value="records">1. Service Records (from each unit)</option>
+          <option value="students">2. Student Attributes (from Institutional Research)</option>
+          <option value="enrollment">3. Enrollment (from Institutional Research)</option>
+        </select>
+        <input id="csvFile" type="file" accept=".csv" />
+        <button id="uploadBtn" class="gold-btn">Upload CSV</button>
+        <p id="uploadMessage" class="status-text"></p>
+        <ul id="uploadErrors" class="error-list"></ul>
+        <div class="hint" data-help="records">
+          <p><strong>Columns:</strong> Student_Key, Unit, Date, Activity_Type. One row per student visit or interaction.</p>
+          <p><strong>Student_Key</strong> is an anonymous ID such as <code>S3fa91c0e</code>, made with <code>tools/make_student_key.py</code>. <strong>Date:</strong> YYYY-MM-DD or MM/DD/YYYY. <strong>Unit</strong> must be one of the dashboard's units.</p>
+          <p>New rows are added. Rows already loaded (same key, unit, date, and activity) are skipped.</p>
+        </div>
+        <div class="hint" data-help="students" hidden>
+          <p><strong>Columns:</strong> Student_Key, Level, College, First_Gen, Pell_Eligible, Race_Ethnicity, Residency, Transfer.</p>
+          <p>One row per student. A Student_Key that is already loaded is updated with the new values.</p>
+        </div>
+        <div class="hint" data-help="enrollment" hidden>
+          <p><strong>Columns:</strong> Term, Dimension, Group, Enrolled. Example row: <code>Fall 2026,Level,Graduate,3350</code></p>
+          <p>Include one <code>All,All Students</code> row per term for the participation rate. Uploading a term again replaces that term's numbers.</p>
+        </div>
+        <p class="hint"><strong>Never upload names, campus IDs, or emails.</strong> Files with those columns are rejected.</p>
+      </article>
+    </section>
+
+    <!-- ================= HISTORY ================= -->
+    <section id="historyPage" class="page">
+      <div class="page-title"><h1>Data History</h1><p>Uploads and data changes in this browser.</p></div>
+      <article class="card"><div class="table-wrap"><table><thead><tr><th>Upload Date</th><th>Type</th><th>File Name</th><th>Records Imported</th><th>Status</th><th>Actions</th></tr></thead><tbody id="historyBody"></tbody></table></div></article>
+    </section>
+
+    <!-- ================= REPORTS ================= -->
+    <section id="reportsPage" class="page">
+      <div class="page-title"><h1>Reports</h1><p>Export privacy-safe summary tables for the current filters.</p></div>
+      <article class="card report-card">
+        <h2>Current Filter Summary</h2>
+        <div id="reportSummary" class="report-summary"></div>
+        <div class="btn-row">
+          <button id="reportExportBtn" class="gold-btn">Export Reach Summary (CSV)</button>
+          <button id="repExportBtn" class="outline-btn">Export Representation Table (CSV)</button>
+        </div>
+        <p class="hint">Exports contain counts only, never Student_Keys. Counts under 10 are written as "&lt;10".</p>
+      </article>
+    </section>
+
+    <!-- ================= HELP ================= -->
+    <section id="helpPage" class="page">
+      <div class="page-title"><h1>Help</h1><p>How the dashboard answers leadership's questions.</p></div>
+      <div class="help-grid">
+        <article class="card"><h2>Unique Students</h2><p>Each record has an anonymous Student_Key, so a student who visits five times, or visits three units, is counted once. <strong>Served by 2+ Units</strong> counts students with records in two or more units during the selected dates.</p></article>
+        <article class="card"><h2>Participation Rate</h2><p>Unique students reached ÷ students enrolled that semester (from the Enrollment upload). It appears when the selected dates fall inside one semester.</p></article>
+        <article class="card"><h2>Representation</h2><p>Compares each group's share of students served with its share of enrolled students. An index below 0.80 means the group is underrepresented in the selected unit(s). Choose a unit to check whether it reaches the population it is designed to serve.</p></article>
+        <article class="card"><h2>First-time vs Returning</h2><p>For each month, first-time students made their first ever visit to the unit that month. Returning students had visited before. Use it to see how demand moves across the academic calendar.</p></article>
+        <article class="card"><h2>Semesters</h2><p>Spring = Jan 1 – May 31, Summer = Jun 1 – Aug 15, Fall = Aug 16 – Dec 31. Change in the Unit chart compares the same dates one year earlier.</p></article>
+        <article class="card"><h2>Privacy</h2><p>No names, campus IDs, or emails are stored. Groups with fewer than 10 students are shown as &lt;10, and exports contain counts only.</p></article>
+      </div>
+    </section>
   </main>
 
-  <script src="src/app.js?v=4.0"></script>
+  <script src="src/app.js?v=5.1"></script>
   </div>
 </body>
 </html>
