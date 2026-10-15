@@ -1,4 +1,4 @@
-/* UMBC Dean of Students Impact Dashboard — Sprint 3
+/* UMBC Dean of Students Impact Dashboard — Sprint 2
    The dashboard starts empty. Staff upload three kinds of CSV files on the Upload page:
      Service Records     Student_Key, Unit, Date, Activity_Type        (one row per interaction; units upload)
      Student Attributes  Student_Key + de-identified attributes         (Institutional Research)
@@ -29,7 +29,7 @@ const DIMENSIONS = [
 ];
 const UPLOAD_TYPES = {
   records:    { label: 'Service Records',    required: ['Student_Key', 'Unit', 'Date', 'Activity_Type'] },
-  students:   { label: 'Student Attributes', required: ['Student_Key', ...DIMENSIONS.map(d => d[0])] },
+  students:   { label: 'Student Attributes', required: ['Student_Key', 'Level', 'College', 'First_Gen', 'Pell_Eligible', 'Race_Ethnicity', 'Residency', 'Transfer'] },
   enrollment: { label: 'Enrollment',         required: ['Term', 'Dimension', 'Group', 'Enrolled'] },
 };
 const KEY_RE = /^S[0-9a-f]{8}$/, CAMPUS_ID_RE = /^[A-Za-z]{2}\d{5}$/;
@@ -49,7 +49,18 @@ let VIEW = null;             // last computed view (used by reports/export)
 const fmt = n => Number(n || 0).toLocaleString();
 const pct = (x, digits = 1) => (x * 100).toFixed(digits) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const safeCount = n => (n > 0 && n < SUPPRESS ? '<10' : fmt(n));
+const isSmall = n => n > 0 && n < SUPPRESS;
+const safeCount = n => (isSmall(n) ? '<10' : fmt(n));
+/** Indexes of counts to hide. Hides every count from 1 to 9, and if only one is hidden, also hides the next
+ *  smallest count so the hidden value cannot be worked out by subtracting from the total. */
+function suppressedIdx(counts) {
+  const hide = new Set(counts.map((c, i) => (isSmall(c) ? i : -1)).filter(i => i >= 0));
+  if (hide.size === 1) {
+    const next = counts.map((c, i) => [c, i]).filter(([c, i]) => c > 0 && !hide.has(i)).sort((a, b) => a[0] - b[0])[0];
+    if (next) hide.add(next[1]);
+  }
+  return hide;
+}
 
 function splitCSVLine(line) {
   const out = []; let cur = '', q = false;
@@ -133,7 +144,7 @@ function logUpload(type, name, records, status) {
 
 // ------------------------------------------------------------------ load
 async function init() {
-  try { localStorage.removeItem('dosExtraRecords'); } catch {}   // old Sprint 3 draft key
+  try { localStorage.removeItem('dosExtraRecords'); } catch {}   // key from an earlier draft
   const [recs, studs, enr] = await Promise.all([idbGet('records'), idbGet('students'), idbGet('enrollment')]);
   RECORDS = (recs || []).map(([k, u, d, t]) => ({ k, u, d, t, term: termOf(d) }));
   STUDENTS = new Map((studs || []).map(s => [s.Student_Key, s]));
@@ -159,7 +170,7 @@ function refreshAll(toLatest) {
 async function loadSampleData() {
   if ((RECORDS.length || STUDENTS.size || Object.keys(ENROLL).length) &&
       !window.confirm('Load Sample Data replaces all data currently in this browser with the synthetic sample. Continue?')) return;
-  const btns = document.querySelectorAll('.sample-btn'); btns.forEach(b => { b.disabled = true; b.textContent = 'Loading…'; });
+  const btns = document.querySelectorAll('.sample-btn'); btns.forEach(b => { b.disabled = true; b.dataset.label ??= b.textContent; b.textContent = 'Loading…'; });
   try {
     const [svc, stu, enr] = await Promise.all(Object.values(SAMPLE).map(u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(u); return r.text(); })));
     RECORDS = []; STUDENTS = new Map(); ENROLL = {};
@@ -168,7 +179,7 @@ async function loadSampleData() {
     logUpload('All', 'Sample data (synthetic)', RECORDS.length, 'Sample loaded');
     refreshAll(true);
   } catch (e) { console.error(e); alert('Could not load the sample files. Run the site through the local server.'); }
-  finally { btns.forEach(b => { b.disabled = false; b.textContent = 'Load Sample Data'; }); }
+  finally { btns.forEach(b => { b.disabled = false; b.textContent = b.dataset.label; }); }
 }
 async function clearAllData() {
   if (!window.confirm('Delete ALL dashboard data stored in this browser (service records, student attributes, and enrollment)? This cannot be undone.')) return;
@@ -270,12 +281,13 @@ function renderKPIs() {
   const n = v.uniq.size;
   let multi = 0; for (const k of v.uniq) if (v.units.get(k).size >= 2) multi++;
   const prevUniq = v.hasPrev ? uniqueIn(v.prevAll.filter(r => unitMatch(r.u, v.sel))).size : 0;
-  $('kpiUnique').textContent = fmt(n);
-  $('kpiUniqueNote').innerHTML = changeNote(n, prevUniq, 'last year') || 'Each student counted once';
-  $('kpiMulti').textContent = safeCount(multi);
-  $('kpiMultiNote').textContent = n ? `${pct(multi / n)} of students reached` : '';
+  const hideMulti = isSmall(multi) || isSmall(n - multi);
+  $('kpiUnique').textContent = safeCount(n);
+  $('kpiUniqueNote').innerHTML = (!isSmall(n) && !isSmall(prevUniq) && changeNote(n, prevUniq, 'last year')) || 'Each student counted once';
+  $('kpiMulti').textContent = hideMulti && multi ? '<10' : fmt(multi);
+  $('kpiMultiNote').textContent = n && !hideMulti ? `${pct(multi / n)} of students reached` : n ? 'Hidden to protect privacy' : '';
   const enrolled = v.singleTerm ? ENROLL[v.singleTerm]?.All?.['All Students'] : null;
-  $('kpiRate').textContent = enrolled ? pct(n / enrolled) : '–';
+  $('kpiRate').textContent = enrolled ? (isSmall(n) ? '<10 students' : pct(n / enrolled)) : '–';
   $('kpiRateNote').textContent = enrolled ? `of ${fmt(enrolled)} enrolled in ${v.singleTerm}`
     : !Object.keys(ENROLL).length ? 'Upload Enrollment to see this' : v.singleTerm ? `No enrollment for ${v.singleTerm}` : 'Pick dates within one semester';
   $('kpiVisits').textContent = fmt(v.win.length);
@@ -291,9 +303,9 @@ function renderUnitChart() {
   const rows = UNITS.map(u => ({ u: u.name, n: now[u.name].size, p: prev[u.name].size })).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...rows.map(r => r.n));
   $('unitChart').innerHTML = rows.map(r => {
-    const ch = r.p ? (r.n - r.p) / r.p : null;
+    const ch = r.p && !isSmall(r.n) && !isSmall(r.p) ? (r.n - r.p) / r.p : null;
     const dim = v.sel && !unitMatch(r.u, v.sel) ? ' dim' : '';
-    return `<button class="bar-row unit-row${dim}" data-unit="${esc(r.u)}" title="${esc(r.u)}: ${fmt(r.n)} unique students${r.p ? `; ${fmt(r.p)} same dates last year` : ''}">
+    return `<button class="bar-row unit-row${dim}" data-unit="${esc(r.u)}" title="${esc(r.u)}: ${safeCount(r.n)} unique students${r.p ? `; ${safeCount(r.p)} same dates last year` : ''}">
       <span class="bar-label">${esc(r.u)}</span>
       <span class="bar-track"><span class="bar-fill" style="width:${(r.n / max) * 100}%"></span></span>
       <span class="bar-value">${safeCount(r.n)}</span>
@@ -320,9 +332,12 @@ function renderOverlap() {
   const labels = ['1 unit', '2 units', '3 or more units'];
   const max = Math.max(1, ...buckets);
   $('overlapSubtitle').textContent = focus ? `${focus} students, by number of units used in the selected dates` : 'Students reached in the selected dates, by number of units used';
-  $('overlapCounts').innerHTML = buckets.map((b, i) => `<div class="bar-row" title="${labels[i]}: ${fmt(b)} students (${pct(b / total)})">
-      <span class="bar-label">${labels[i]}</span><span class="bar-track"><span class="bar-fill" style="width:${(b / max) * 100}%"></span></span>
-      <span class="bar-value">${safeCount(b)}</span><span class="bar-change">${pct(b / total, 0)}</span></div>`).join('');
+  const hideB = suppressedIdx(buckets);
+  $('overlapCounts').innerHTML = buckets.map((b, i) => { const h = hideB.has(i);
+    return `<div class="bar-row" title="${labels[i]}: ${h ? 'hidden to protect privacy' : `${fmt(b)} students (${pct(b / total)})`}">
+      <span class="bar-label">${labels[i]}</span><span class="bar-track"><span class="bar-fill" style="width:${h ? 0 : (b / max) * 100}%"></span></span>
+      <span class="bar-value">${h ? '<10*' : fmt(b)}</span><span class="bar-change">${h ? '—' : pct(b / total, 0)}</span></div>`; }).join('')
+    + (hideB.size ? '<p class="chart-note">* Hidden to protect privacy (groups under 10, plus one more so the hidden number can\'t be worked out).</p>' : '');
   const top = [...pairs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
   $('overlapPairs').innerHTML = top.length ? `<table class="pair-table"><tbody>${top.map(([p, n]) =>
     `<tr><td>${esc(p)}</td><td class="num">${safeCount(n)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No students used more than one unit.</div>';
@@ -338,11 +353,11 @@ function renderTermChart() {
     const n = by.get(t.name).size, enr = ENROLL[t.name]?.All?.['All Students'];
     const active = v.singleTerm === t.name ? ' active' : '';
     const toDate = t.end >= MAX_DATE ? ' (to date)' : '';
-    return `<button class="col${active}" data-term="${esc(t.name)}" title="${esc(t.name + toDate)}: ${fmt(n)} unique students${enr ? `, ${pct(n / enr)} of ${fmt(enr)} enrolled` : ''}">
+    return `<button class="col${active}" data-term="${esc(t.name)}" title="${esc(t.name + toDate)}: ${safeCount(n)} unique students${enr && !isSmall(n) ? `, ${pct(n / enr)} of ${fmt(enr)} enrolled` : ''}">
       <span class="col-value">${safeCount(n)}</span>
       <span class="col-bar" style="height:${(n / max) * 170}px"></span>
       <span class="col-label">${esc(t.name.replace('Spring', 'Spr').replace('Summer', 'Sum'))}${toDate ? '*' : ''}</span>
-      <span class="col-sub">${enr ? pct(n / enr, 0) + ' reached' : ''}</span></button>`;
+      <span class="col-sub">${enr && !isSmall(n) ? pct(n / enr, 0) + ' reached' : ''}</span></button>`;
   }).join('');
 }
 
@@ -366,10 +381,11 @@ function renderMonthly() {
     const [y, mo] = key.split('-'); const f = m.first.size, rt = m.ret.size, tot = f + rt;
     const term = termOf(`${key}-20`); const start = term !== prevTerm; prevTerm = term;
     const partial = key === MAX_DATE.slice(0, 7) && MAX_DATE.slice(8) < '28';
-    return `<div class="col${start ? ' term-start' : ''}" title="${MONTHS[+mo - 1]} ${y}${partial ? ' (partial month)' : ''}: ${fmt(tot)} students — ${fmt(f)} first-time, ${fmt(rt)} returning (${tot ? pct(rt / tot, 0) : '0%'} returning)">
+    const hideSplit = isSmall(f) || isSmall(rt);
+    return `<div class="col${start ? ' term-start' : ''}" title="${MONTHS[+mo - 1]} ${y}${partial ? ' (partial month)' : ''}: ${safeCount(tot)} students${isSmall(tot) || hideSplit ? '' : ` — ${fmt(f)} first-time, ${fmt(rt)} returning (${pct(rt / tot, 0)} returning)`}">
       <span class="col-value">${safeCount(tot)}</span>
-      <span class="col-bar seg-a" style="height:${(f / max) * 170}px"></span>
-      <span class="col-bar seg-b" style="height:${(rt / max) * 170}px"></span>
+      <span class="col-bar seg-a" style="height:${(hideSplit ? 0 : f / max) * 170}px"></span>
+      <span class="col-bar seg-b${hideSplit ? ' seg-hidden' : ''}" style="height:${((hideSplit ? tot : rt) / max) * 170}px"></span>
       <span class="col-label">${MONTHS[+mo - 1]}${partial ? '*' : ''}</span>
       <span class="col-sub term-tag">${start ? esc(term.replace('Spring', 'Spr').replace('Summer', 'Sum')) : ''}</span></div>`;
   }).join('');
@@ -380,7 +396,7 @@ function renderMonthly() {
     const [py, pm] = peak[0].split('-'), [ly, lm] = last[0].split('-');
     const lt = last[1].first.size + last[1].ret.size;
     $('monthlyNote').textContent = `Peak month: ${MONTHS[+pm - 1]} ${py} (${fmt(peak[1].first.size + peak[1].ret.size)} students). ` +
-      `${MONTHS[+lm - 1]} ${ly}: ${lt ? pct(last[1].ret.size / lt, 0) : '0%'} of students were returning. * = partial month.`;
+      `${MONTHS[+lm - 1]} ${ly}: ${lt && !isSmall(last[1].ret.size) && !isSmall(last[1].first.size) ? pct(last[1].ret.size / lt, 0) + ' of students were returning' : 'returning share hidden (small numbers)'}. * = partial month.`;
   }
 }
 
@@ -401,8 +417,13 @@ function representationRows() {
     const sShare = matched ? s / matched : 0, eShare = enrTotal ? e / enrTotal : 0;
     const rate = termEnr && termEnr[g] ? s / termEnr[g] : null;
     const idx = eShare ? sShare / eShare : null;
-    return { g, s, e, sShare, eShare, rate, idx, small: s > 0 && s < SUPPRESS };
+    return { g, s, e, sShare, eShare, rate, idx, small: false };
   }).sort((a, b) => b.eShare - a.eShare);
+  const hide = suppressedIdx(rows.map(r => r.s));
+  if (unmatched > 0 && unmatched < SUPPRESS && !hide.size) {   // the unmatched count is shown too, so protect it the same way
+    const i = rows.map((r, i) => [r.s, i]).filter(([c]) => c > 0).sort((a, b) => a[0] - b[0])[0]; if (i) hide.add(i[1]);
+  }
+  hide.forEach(i => (rows[i].small = true));
   return { dim, rows, matched, unmatched };
 }
 
@@ -426,11 +447,11 @@ function renderRepresentation() {
         <div class="pb"><span class="pb-fill sw-b" style="width:${(r.eShare / max) * 100}%"></span><span class="pb-val">${pct(r.eShare)}</span></div>
         <div class="pb"><span class="pb-fill sw-a" style="width:${r.small ? 0 : (r.sShare / max) * 100}%;${r.small ? "min-width:0" : ""}"></span><span class="pb-val">${r.small ? '—' : pct(r.sShare)}</span></div>
       </div></td>
-      <td class="num">${safeCount(r.s)}</td>
+      <td class="num">${r.small ? (isSmall(r.s) ? '<10*' : 'hidden*') : fmt(r.s)}</td>
       <td class="num">${r.small ? '—' : r.rate == null ? '—' : pct(r.rate)}</td>
       <td class="num">${r.small || r.idx == null ? '—' : r.idx.toFixed(2)}</td>
       <td>${flag(r)}</td></tr>`).join('')
-  }</tbody></table>${unmatched ? `<p class="chart-note">${fmt(unmatched)} students had no matching attribute record and are left out of the shares.</p>` : ''}
+  }</tbody></table>${rows.some(r => r.small) ? '<p class="chart-note">* Hidden to protect privacy: groups under 10 students, plus the next smallest group so the hidden number can\'t be worked out from the total.</p>' : ''}${unmatched ? `<p class="chart-note">${safeCount(unmatched)} students had no matching attribute record and are left out of the shares.</p>` : ''}
   ${v.singleTerm ? '' : '<p class="chart-note">Participation rate appears when the dates fall inside one semester.</p>'}`;
 }
 
@@ -445,7 +466,7 @@ function selectUnit(u) { $('unitFilter').value = u; showPage('overview'); if (UN
 
 // ------------------------------------------------------------------ import (shared by upload and sample loading)
 /** Adds new service records; returns {added, dup, errors}. */
-function importRecords(rows) {
+function importRecords(rows, dry = false) {
   const existing = new Set(RECORDS.map(recKey));
   let added = 0, dup = 0; const errors = [];
   rows.forEach((r, i) => {
@@ -459,13 +480,13 @@ function importRecords(rows) {
     if (err) { errors.push(`Row ${i + 2}: ${err}`); return; }
     const rec = { k, u: r.Unit, d, t: r.Activity_Type, term: termOf(d) }, key = recKey(rec);
     if (existing.has(key)) { dup++; return; }
-    existing.add(key); RECORDS.push(rec); added++;
+    existing.add(key); if (!dry) RECORDS.push(rec); added++;
   });
   return { added, dup, errors };
 }
 /** Adds or replaces student attribute rows by Student_Key. */
-function importStudents(rows) {
-  let added = 0, updated = 0; const errors = [];
+function importStudents(rows, dry = false) {
+  let added = 0, updated = 0; const errors = [], seen = new Set();
   rows.forEach((r, i) => {
     const k = r.Student_Key;
     let err = null;
@@ -474,13 +495,13 @@ function importStudents(rows) {
     else { const empty = DIMENSIONS.map(d => d[0]).filter(d => !r[d]); if (empty.length) err = `Empty value in ${empty.join(', ')}.`; }
     if (err) { errors.push(`Row ${i + 2}: ${err}`); return; }
     const rec = { Student_Key: k }; for (const [d] of DIMENSIONS) rec[d] = r[d];
-    if (STUDENTS.has(k)) updated++; else added++;
-    STUDENTS.set(k, rec);
+    if (STUDENTS.has(k) || seen.has(k)) updated++; else added++;
+    seen.add(k); if (!dry) STUDENTS.set(k, rec);
   });
   return { added, updated, errors };
 }
 /** Replaces enrollment for every term that appears in the file. */
-function importEnrollment(rows) {
+function importEnrollment(rows, dry = false) {
   const valid = [], errors = [], dims = ['All', ...DIMENSIONS.map(d => d[0])];
   rows.forEach((r, i) => {
     let err = null;
@@ -491,65 +512,115 @@ function importEnrollment(rows) {
     if (err) errors.push(`Row ${i + 2}: ${err}`); else valid.push(r);
   });
   const terms = [...new Set(valid.map(r => r.Term))];
-  for (const t of terms) delete ENROLL[t];
-  for (const r of valid) ((ENROLL[r.Term] ??= {})[r.Dimension] ??= {})[r.Group] = Number(r.Enrolled);
-  const noAll = terms.filter(t => !ENROLL[t].All);
-  return { added: valid.length, terms, errors, noAll };
+  const replaced = terms.filter(t => ENROLL[t]);
+  const noAll = terms.filter(t => !valid.some(r => r.Term === t && r.Dimension === 'All'));
+  if (!dry) {
+    for (const t of terms) delete ENROLL[t];
+    for (const r of valid) ((ENROLL[r.Term] ??= {})[r.Dimension] ??= {})[r.Group] = Number(r.Enrolled);
+  }
+  return { added: valid.length, terms, replaced, errors, noAll };
 }
 
-// ------------------------------------------------------------------ upload
-function updateUploadHelp() {
-  const type = $('uploadType').value;
-  document.querySelectorAll('[data-help]').forEach(el => (el.hidden = el.dataset.help !== type));
+// ------------------------------------------------------------------ upload: drop → detect → preview → confirm
+let PENDING = null;   // { name, type, rows, summary }
+const TEMPLATES = {
+  records: [UPLOAD_TYPES.records.required, ['S3fa91c0e', 'Retriever Essentials', '2026-10-01', 'Pantry Visit']],
+  students: [UPLOAD_TYPES.students.required, ['S3fa91c0e', 'Undergraduate', 'COEIT', 'Yes', 'Yes', 'Asian', 'Commuter', 'No']],
+  enrollment: [UPLOAD_TYPES.enrollment.required, ['Fall 2026', 'All', 'All Students', '14000']],
+};
+function detectType(headers) {
+  return Object.keys(UPLOAD_TYPES).find(t => UPLOAD_TYPES[t].required.every(c => headers.includes(c))) || null;
 }
-async function uploadCSV() {
-  const f = $('csvFile').files[0], type = $('uploadType').value, cfg = UPLOAD_TYPES[type];
-  $('uploadErrors').innerHTML = '';
-  if (!f) { $('uploadMessage').textContent = 'Please choose a CSV file.'; return; }
+function showResult(kind, html) {
+  const el = $('uploadResult'); el.className = `upload-result ${kind}`; el.innerHTML = html; el.hidden = false;
+}
+const problemList = errors => !errors.length ? '' :
+  `<details class="problems"><summary>Show ${fmt(errors.length)} problem${errors.length === 1 ? '' : 's'}</summary><ul>${errors.slice(0, 50).map(e => `<li>${esc(e)}</li>`).join('')}${errors.length > 50 ? `<li>…and ${fmt(errors.length - 50)} more</li>` : ''}</ul></details>`;
+
+async function handleFile(f) {
+  PENDING = null;
+  if (!f) return;
+  if (!/\.csv$/i.test(f.name)) { showResult('bad', `<strong>Not a CSV file.</strong> Please choose a .csv file.`); return; }
   const { headers, rows } = parseCSV(await f.text());
   const lower = headers.map(h => h.toLowerCase().replace(/_/g, ' ').trim());
   const pii = headers.filter((h, i) => PII_HEADERS.includes(lower[i]));
-  const missing = cfg.required.filter(c => !headers.includes(c));
   if (pii.length) {
-    $('uploadMessage').textContent = `Upload rejected: the file has personal information columns (${pii.join(', ')}). Remove them and use Student_Key instead.`;
-    logUpload(cfg.label, f.name, 0, 'Rejected - personal information columns'); return;
+    showResult('bad', `<strong>File rejected: it has personal information columns</strong> (${esc(pii.join(', '))}). Remove them and use Student_Key instead. Nothing was added.`);
+    logUpload('Unknown', f.name, 0, 'Rejected - personal information columns'); return;
   }
-  if (missing.length) {
-    $('uploadMessage').textContent = `Upload rejected: this is not a ${cfg.label} file. Missing columns: ${missing.join(', ')}.`;
-    logUpload(cfg.label, f.name, 0, 'Rejected - missing columns'); return;
+  const type = detectType(headers);
+  if (!type) {
+    showResult('bad', `<strong>We couldn't match this file.</strong> Its columns are: ${esc(headers.join(', ') || '(none)')}.<br>It needs one of these column sets:
+      <ul>${Object.values(UPLOAD_TYPES).map(t => `<li><b>${t.label}:</b> ${t.required.join(', ')}</li>`).join('')}</ul>`);
+    logUpload('Unknown', f.name, 0, 'Rejected - unknown file type'); return;
   }
-  let msg, status, count, errors;
+  const label = UPLOAD_TYPES[type].label;
+  let lines = [], errors, ok;
   if (type === 'records') {
-    const r = importRecords(rows); errors = r.errors; count = r.added;
-    msg = `Service Records: ${fmt(rows.length)} rows checked, ${fmt(r.added)} new records added, ${fmt(r.dup)} duplicates skipped, ${fmt(r.errors.length)} invalid rows skipped.`;
-    status = (r.added ? 'Success' : r.dup ? 'Duplicate - skipped' : 'No valid rows') + (r.dup ? ` (${r.dup} duplicates)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
-    if (r.added) await persist('records');
+    const r = importRecords(rows, true); errors = r.errors; ok = r.added;
+    lines = [`<b>${fmt(r.added)}</b> new`, `<b>${fmt(r.dup)}</b> duplicates skipped`, `<b>${fmt(r.errors.length)}</b> invalid`];
   } else if (type === 'students') {
-    const r = importStudents(rows); errors = r.errors; count = r.added + r.updated;
-    msg = `Student Attributes: ${fmt(rows.length)} rows checked, ${fmt(r.added)} new students added, ${fmt(r.updated)} updated, ${fmt(r.errors.length)} invalid rows skipped.`;
-    status = (count ? 'Success' : 'No valid rows') + (r.updated ? ` (${r.updated} updated)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
-    if (count) await persist('students');
+    const r = importStudents(rows, true); errors = r.errors; ok = r.added + r.updated;
+    lines = [`<b>${fmt(r.added)}</b> new`, `<b>${fmt(r.updated)}</b> updated`, `<b>${fmt(r.errors.length)}</b> invalid`];
   } else {
-    const r = importEnrollment(rows); errors = r.errors; count = r.added;
-    msg = `Enrollment: ${fmt(rows.length)} rows checked, ${fmt(r.added)} rows loaded for ${r.terms.join(', ') || 'no terms'}${r.terms.length ? ' (replaced any earlier enrollment for these terms)' : ''}, ${fmt(r.errors.length)} invalid rows skipped.`;
-    if (r.noAll.length) errors.unshift(`Warning: no "All / All Students" row for ${r.noAll.join(', ')}. Participation rate will not show for these terms.`);
-    status = (count ? `Success - ${r.terms.join(', ')}` : 'No valid rows') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
-    if (count) await persist('enrollment');
+    const r = importEnrollment(rows, true); errors = [...r.errors]; ok = r.added;
+    if (r.noAll.length) errors.unshift(`Warning: no "All, All Students" row for ${r.noAll.join(', ')}. Participation rate will not show for these semesters.`);
+    lines = [`<b>${fmt(r.added)}</b> rows for ${esc(r.terms.join(', ') || 'no semesters')}`, `<b>${fmt(r.errors.length)}</b> invalid`];
+    if (r.replaced.length) lines.push(`<span class="warn">Will replace ${esc(r.replaced.join(', '))}</span>`);
   }
-  $('uploadMessage').textContent = msg;
-  $('uploadErrors').innerHTML = errors.slice(0, 8).map(e => `<li>${esc(e)}</li>`).join('') + (errors.length > 8 ? `<li>…and ${errors.length - 8} more</li>` : '');
-  logUpload(cfg.label, f.name, count, status);
-  if (count) refreshAll(false);
+  PENDING = { name: f.name, type, rows, ok };
+  showResult(!ok ? 'bad' : errors.length ? 'warn' : 'good', `<div class="result-main"><span class="result-icon">${ok && !errors.length ? '✓' : '!'}</span><div>
+      <strong>Detected: ${label}</strong> — ${fmt(rows.length)} rows · ${esc(f.name)}
+      <div class="result-counts">${lines.join(' · ')}</div>${ok ? '' : '<div>Nothing to add from this file.</div>'}</div>
+      <div class="result-actions"><button type="button" class="link-btn" id="cancelUploadBtn">Cancel</button>${ok ? '<button type="button" class="gold-btn" id="confirmUploadBtn">Confirm Upload</button>' : ''}</div></div>${problemList(errors)}`);
+  $('cancelUploadBtn').onclick = cancelUpload;
+  if (ok) $('confirmUploadBtn').onclick = confirmUpload;
 }
+function cancelUpload() { PENDING = null; $('uploadResult').hidden = true; $('csvFile').value = ''; }
+async function confirmUpload() {
+  if (!PENDING) return;
+  const { name, type, rows } = PENDING, label = UPLOAD_TYPES[type].label;
+  let status, count, msg;
+  if (type === 'records') {
+    const r = importRecords(rows); count = r.added; await persist('records');
+    status = 'Success' + (r.dup ? ` (${r.dup} duplicates)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    msg = `${fmt(r.added)} new records added`;
+  } else if (type === 'students') {
+    const r = importStudents(rows); count = r.added + r.updated; await persist('students');
+    status = 'Success' + (r.updated ? ` (${r.updated} updated)` : '') + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    msg = `${fmt(r.added)} students added, ${fmt(r.updated)} updated`;
+  } else {
+    const r = importEnrollment(rows); count = r.added; await persist('enrollment');
+    status = `Success - ${r.terms.join(', ')}` + (r.errors.length ? ` (${r.errors.length} invalid)` : '');
+    msg = `Enrollment loaded for ${r.terms.join(', ')}`;
+  }
+  PENDING = null; $('csvFile').value = '';
+  logUpload(label, name, count, status);
+  refreshAll(false);
+  showResult('good', `<div class="result-main"><span class="result-icon">✓</span><div><strong>Uploaded: ${label}</strong> — ${esc(msg)}.
+    <div class="result-counts"><a href="#" id="goOverviewLink">View dashboard</a> · <a href="#" id="goHistoryLink">See Data History</a></div></div></div>`);
+  $('goOverviewLink').onclick = e => { e.preventDefault(); showPage('overview'); };
+  $('goHistoryLink').onclick = e => { e.preventDefault(); showPage('history'); };
+}
+function downloadTemplate(type) { downloadCSV(`template_${type}.csv`, TEMPLATES[type]); }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const niceMonth = iso => `${MONTH_NAMES[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 function renderDataStatus() {
   const terms = Object.keys(ENROLL);
   const items = [
-    ['Service Records', RECORDS.length ? `${fmt(RECORDS.length)} records · ${MIN_DATE} to ${MAX_DATE}` : 'Not loaded'],
-    ['Student Attributes', STUDENTS.size ? `${fmt(STUDENTS.size)} students` : 'Not loaded'],
-    ['Enrollment', terms.length ? `${terms.length} semesters` : 'Not loaded'],
+    ['Service Records', RECORDS.length ? `${fmt(RECORDS.length)} records` : '', RECORDS.length ? `${niceMonth(MIN_DATE)} – ${niceMonth(MAX_DATE)}` : 'From each unit'],
+    ['Student Attributes', STUDENTS.size ? `${fmt(STUDENTS.size)} students` : '', 'From Institutional Research'],
+    ['Enrollment', terms.length ? `${terms.length} semesters` : '', terms.length ? `${terms.length > 1 ? 'Through ' : ''}${terms.sort((a, b) => termBounds(a)[0] < termBounds(b)[0] ? -1 : 1).slice(-1)[0]}` : 'From Institutional Research'],
   ];
-  $('dataStatus').innerHTML = items.map(([a, b]) => `<div class="summary-item"><span>${a}</span><strong class="${b === 'Not loaded' ? 'muted' : ''}">${esc(b)}</strong></div>`).join('');
+  const loaded = items.filter(i => i[1]).length;
+  $('dataStatus').innerHTML = items.map(([name, val, sub]) => `<div class="status-card ${val ? 'on' : 'off'}">
+      <div class="status-top"><span class="status-dot">${val ? '✓' : '○'}</span><span>${name}</span></div>
+      <strong>${val ? esc(val) : 'Not loaded'}</strong><small>${esc(sub)}</small></div>`).join('');
+  const missing = items.filter(i => !i[1]).map(i => i[0]);
+  $('readyBadge').className = `ready-badge ${loaded === 3 ? 'ok' : loaded ? 'part' : 'none'}`;
+  $('readyBadge').textContent = loaded === 3 ? '✓ Ready — all 3 files loaded' : loaded ? `${loaded} of 3 loaded — ${missing.join(', ')} missing` : 'No data loaded yet';
+  $('sampleInline').hidden = loaded > 0;
 }
 
 function renderHistory() {
@@ -570,8 +641,8 @@ function updateReportSummary() {
   if (!VIEW) { $('reportSummary').innerHTML = '<div class="summary-item"><span>Status</span><strong>No data yet</strong></div>'; return; }
   const v = VIEW; let multi = 0; for (const k of v.uniq) if (v.units.get(k).size >= 2) multi++;
   const enr = v.singleTerm ? ENROLL[v.singleTerm]?.All?.['All Students'] : null;
-  const pairs = [['Dates', `${v.start} to ${v.end}`], ['Unit', selLabel(v.sel)], ['Unique Students', fmt(v.uniq.size)],
-    ['Served by 2+ Units', safeCount(multi)], ['Participation Rate', enr ? pct(v.uniq.size / enr) : '–'], ['Total Interactions', fmt(v.win.length)]];
+  const pairs = [['Dates', `${v.start} to ${v.end}`], ['Unit', selLabel(v.sel)], ['Unique Students', safeCount(v.uniq.size)],
+    ['Served by 2+ Units', isSmall(multi) || isSmall(v.uniq.size - multi) ? (multi ? '<10' : '0') : fmt(multi)], ['Participation Rate', enr && !isSmall(v.uniq.size) ? pct(v.uniq.size / enr) : '–'], ['Total Interactions', fmt(v.win.length)]];
   $('reportSummary').innerHTML = pairs.map(([a, b]) => `<div class="summary-item"><span>${a}</span><strong>${esc(b)}</strong></div>`).join('');
 }
 function downloadCSV(name, rows) {
@@ -589,7 +660,7 @@ function exportReach() {
     for (const r of rows) (units.get(r.k) || units.set(r.k, new Set()).get(r.k)).add(r.u);
     const enr = ENROLL[term]?.All?.['All Students'] || '';
     const line = (label, rs) => { const u = uniqueIn(rs); let m = 0; for (const k of u) if (units.get(k).size >= 2) m++;
-      out.push([term, label, sup(u.size), rs.length, sup(m), enr, enr && u.size >= SUPPRESS ? pct(u.size / enr) : '']); };
+      out.push([term, label, sup(u.size), rs.length, isSmall(m) || isSmall(u.size - m) ? (m ? '<10' : 0) : m, enr, enr && u.size >= SUPPRESS ? pct(u.size / enr) : '']); };
     line(selLabel(v.sel), rows.filter(r => unitMatch(r.u, v.sel)));
     if (!v.sel || v.sel.startsWith('area:')) for (const u of UNITS) if (unitMatch(u.name, v.sel)) line(u.name, rows.filter(r => r.u === u.name));
   }
@@ -599,7 +670,7 @@ function exportRepresentation() {
   if (!VIEW) return alert('No data to export yet.');
   const v = VIEW, { dim, rows } = representationRows();
   downloadCSV(`dos-representation_${dim}_${v.start}_${v.end}.csv`, [['Dates', 'Unit', 'Dimension', 'Group', 'Students Served', 'Share Served', 'Share Enrolled', 'Participation Rate', 'Index'],
-    ...rows.map(r => [`${v.start} to ${v.end}`, selLabel(v.sel), dim, r.g, sup(r.s), r.small ? '' : pct(r.sShare), pct(r.eShare), r.small || r.rate == null ? '' : pct(r.rate), r.small || r.idx == null ? '' : r.idx.toFixed(2)])]);
+    ...rows.map(r => [`${v.start} to ${v.end}`, selLabel(v.sel), dim, r.g, r.small ? (isSmall(r.s) ? '<10' : 'hidden') : r.s, r.small ? '' : pct(r.sShare), pct(r.eShare), r.small || r.rate == null ? '' : pct(r.rate), r.small || r.idx == null ? '' : r.idx.toFixed(2)])]);
 }
 
 // ------------------------------------------------------------------ events
@@ -617,7 +688,14 @@ function bindEvents() {
     const t = e.target.closest('[data-term]'); if (t) { setTerm(t.dataset.term); }
   });
   $('reportExportBtn').onclick = exportReach; $('repExportBtn').onclick = exportRepresentation;
-  $('uploadBtn').onclick = uploadCSV; $('uploadType').onchange = updateUploadHelp; updateUploadHelp();
+  const drop = $('dropZone');
+  $('csvFile').onchange = e => handleFile(e.target.files[0]);
+  drop.onclick = e => { if (!e.target.closest('button')) $('csvFile').click(); };
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('csvFile').click(); } };
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
+  drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+  document.querySelectorAll('[data-template]').forEach(b => (b.onclick = () => downloadTemplate(b.dataset.template)));
   document.querySelectorAll('.sample-btn').forEach(b => (b.onclick = loadSampleData));
   $('clearDataBtn').onclick = clearAllData;
   $('goUploadBtn').onclick = () => showPage('upload'); $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');

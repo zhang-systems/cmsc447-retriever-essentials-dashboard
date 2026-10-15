@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UMBC | Dean of Students Impact Dashboard</title>
-  <link rel="stylesheet" href="src/styles.css?v=5.1" />
+  <link rel="stylesheet" href="src/styles.css?v=5.3" />
 </head>
 <body>
   <section id="loginPage" class="login-screen">
@@ -96,7 +96,7 @@
           <div><h2>First-time vs Returning Students by Month</h2><p class="card-subtitle">All months on record · first-time = first ever visit to this unit · bold labels mark where each semester starts</p></div>
           <div class="inline-control"><label for="monthlyUnit">Unit</label><select id="monthlyUnit"></select></div>
         </div>
-        <div class="legend"><span><i class="sw sw-a"></i>First-time</span><span><i class="sw sw-b"></i>Returning</span></div>
+        <div class="legend"><span><i class="sw sw-a"></i>First-time</span><span><i class="sw sw-b"></i>Returning</span><span><i class="sw" style="background:#9aa0a6"></i>Split hidden (under 10)</span></div>
         <div id="monthlyChart" class="col-chart stacked"></div>
         <div id="monthlyNote" class="chart-note"></div>
       </section>
@@ -118,38 +118,42 @@
     <section id="uploadPage" class="page">
       <div class="page-title"><h1>Upload Data</h1><p>Load the three data files the dashboard needs. Data is saved in this browser.</p></div>
 
-      <article class="card upload-status">
-        <h2>Data Loaded</h2>
-        <div id="dataStatus" class="report-summary three"></div>
-        <div class="btn-row"><button class="outline-btn sample-btn" type="button">Load Sample Data</button><button id="clearDataBtn" class="danger-btn" type="button">Clear All Data</button></div>
+      <p class="privacy-note"><strong>Privacy:</strong> never upload names, campus IDs, or emails. Files with those columns are rejected. Use the anonymous Student_Key.</p>
+
+      <article class="card upload-panel">
+        <div class="card-heading"><h2>Data Loaded</h2><span id="readyBadge" class="ready-badge none">No data loaded yet</span></div>
+        <div id="dataStatus" class="status-grid"></div>
       </article>
 
-      <article class="card upload-box">
-        <label class="field-label" for="uploadType">File type</label>
-        <select id="uploadType" class="field-select">
-          <option value="records">1. Service Records (from each unit)</option>
-          <option value="students">2. Student Attributes (from Institutional Research)</option>
-          <option value="enrollment">3. Enrollment (from Institutional Research)</option>
-        </select>
-        <input id="csvFile" type="file" accept=".csv" />
-        <button id="uploadBtn" class="gold-btn">Upload CSV</button>
-        <p id="uploadMessage" class="status-text"></p>
-        <ul id="uploadErrors" class="error-list"></ul>
-        <div class="hint" data-help="records">
-          <p><strong>Columns:</strong> Student_Key, Unit, Date, Activity_Type. One row per student visit or interaction.</p>
-          <p><strong>Student_Key</strong> is an anonymous ID such as <code>S3fa91c0e</code>, made with <code>tools/make_student_key.py</code>. <strong>Date:</strong> YYYY-MM-DD or MM/DD/YYYY. <strong>Unit</strong> must be one of the dashboard's units.</p>
-          <p>New rows are added. Rows already loaded (same key, unit, date, and activity) are skipped.</p>
+      <article class="card upload-panel">
+        <h2>Add a File</h2>
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a CSV file to upload">
+          <div class="drop-icon">⤒</div>
+          <div class="drop-title">Drop a CSV file here, or <u>click to browse</u></div>
+          <div class="drop-sub">We detect the file type from its columns — no need to pick it first.</div>
+          <div id="sampleInline" class="drop-sample">No file handy? <button type="button" class="outline-btn sample-btn">Load Sample Data</button></div>
+          <input id="csvFile" type="file" accept=".csv" hidden />
         </div>
-        <div class="hint" data-help="students" hidden>
-          <p><strong>Columns:</strong> Student_Key, Level, College, First_Gen, Pell_Eligible, Race_Ethnicity, Residency, Transfer.</p>
-          <p>One row per student. A Student_Key that is already loaded is updated with the new values.</p>
-        </div>
-        <div class="hint" data-help="enrollment" hidden>
-          <p><strong>Columns:</strong> Term, Dimension, Group, Enrolled. Example row: <code>Fall 2026,Level,Graduate,3350</code></p>
-          <p>Include one <code>All,All Students</code> row per term for the participation rate. Uploading a term again replaces that term's numbers.</p>
-        </div>
-        <p class="hint"><strong>Never upload names, campus IDs, or emails.</strong> Files with those columns are rejected.</p>
+        <div id="uploadResult" class="upload-result" hidden></div>
+
+        <details class="format-help">
+          <summary>File format help and templates</summary>
+          <table class="format-table"><thead><tr><th>File</th><th>Columns</th><th>What happens</th><th></th></tr></thead><tbody>
+            <tr><td><b>Service Records</b><br><small>from each unit</small></td><td>Student_Key, Unit, Date, Activity_Type</td><td>New rows are added; duplicates (same key, unit, date, activity) are skipped</td><td><button type="button" class="link-btn" data-template="records">Download template</button></td></tr>
+            <tr><td><b>Student Attributes</b><br><small>from Institutional Research</small></td><td>Student_Key, Level, College, First_Gen, Pell_Eligible, Race_Ethnicity, Residency, Transfer</td><td>New students are added; an existing key is updated</td><td><button type="button" class="link-btn" data-template="students">Download template</button></td></tr>
+            <tr><td><b>Enrollment</b><br><small>from Institutional Research</small></td><td>Term, Dimension, Group, Enrolled</td><td>Replaces the numbers for each semester in the file. Include one <code>All, All Students</code> row per semester.</td><td><button type="button" class="link-btn" data-template="enrollment">Download template</button></td></tr>
+          </tbody></table>
+          <p class="hint"><b>Student_Key</b> looks like <code>S3fa91c0e</code> and is made with <code>tools/make_student_key.py</code>. <b>Date</b>: YYYY-MM-DD or MM/DD/YYYY. <b>Unit</b> must be one of the seven units. <b>Term</b> looks like <code>Fall 2026</code>.</p>
+        </details>
       </article>
+
+      <div class="danger-row">
+        <span>Need a fresh start?</span>
+        <button type="button" class="link-btn sample-btn">Replace with sample data</button>
+        <span class="sep">·</span>
+        <button id="clearDataBtn" type="button" class="link-btn danger-link">Clear all data</button>
+        <span class="muted-note">(you'll be asked to confirm)</span>
+      </div>
     </section>
 
     <!-- ================= HISTORY ================= -->
@@ -186,7 +190,7 @@
     </section>
   </main>
 
-  <script src="src/app.js?v=5.1"></script>
+  <script src="src/app.js?v=5.3"></script>
   </div>
 </body>
 </html>

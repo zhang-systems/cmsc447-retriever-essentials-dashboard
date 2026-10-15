@@ -66,8 +66,10 @@ We were asked to build our own simulated dataset and keep moving. Here is where 
 - **Reach by Semester** with the share of enrolled students reached
 - **First-time vs Returning Students by Month** for any unit
 - **Representation vs Enrollment** by Level, Race / Ethnicity, First-Generation, Pell, Residency, Transfer, or College
-- **Small-cell suppression:** any group under 10 students is shown as `<10`
+- **Small-cell suppression:** any group under 10 students is shown as `<10`, and one more group is hidden when needed so the hidden number can't be worked out from the total
 - Dashboard **starts empty**; three upload types fill it, or **Load Sample Data** fills it in one click
+- **One upload box:** drag and drop or browse; the file type is detected from its columns, and a preview shows new, duplicate, updated, invalid, and replaced counts before **Confirm Upload**
+- **Downloadable templates** for the three file types
 - **Upload validation:** rejects files with name, campus ID, or email columns; checks each row's key, unit, date, and activity
 - **Duplicate Prevention** using `Student_Key + Unit + Date + Activity_Type`
 - **Data History** with file type, records imported, and status
@@ -137,7 +139,7 @@ Sprint 2 testing focuses on the integrated user workflow:
 
 - Sign-in / sign-out behavior
 - Empty start: all KPIs show 0 and each chart shows an upload message
-- Uploading each of the three file types, and rejecting a file uploaded under the wrong type
+- Uploading each of the three file types with automatic type detection, preview, and confirm; rejecting a file whose columns match no type
 - Missing-file messages (for example, Participation Rate before Enrollment is uploaded)
 - Rejecting files with personal information columns
 - Rejecting invalid rows (campus-ID-like key, unknown unit, bad date, empty activity)
@@ -246,8 +248,8 @@ Sprint 1 is preserved as the earlier prototype/foundation version, while `main` 
 ## Suggested Sprint 2 Demo Flow
 
 1. Sign in with the demo staff account. Show that the dashboard starts empty.
-2. On Upload Data, upload `service_records.csv` as **Service Records**. Show that reach and overlap appear, but Participation Rate asks for Enrollment.
-3. Upload `students.csv` as **Student Attributes** and `enrollment.csv` as **Enrollment**.
+2. On Upload Data, drop `service_records.csv` in the upload box. Show that it is detected as **Service Records**, review the preview counts, and click **Confirm Upload**. Reach and overlap appear, but Participation Rate asks for Enrollment.
+3. Drop `students.csv` and `enrollment.csv` the same way; each is detected automatically. Uploading `enrollment.csv` again shows a "Will replace" warning.
 4. On the Overview, explain the four KPI cards for the current semester (Question 1).
 5. Show **Representation vs Enrollment** for All units (Question 2).
 6. Select Retriever Essentials and show **First-time vs Returning by Month** (Question 3).
@@ -266,4 +268,4 @@ Sprint 1 is preserved as the earlier prototype/foundation version, while `main` 
 
 ## Sprint 2 → Next Sprint
 
-Next steps include confirming the unit list and data fields with stakeholders, replacing browser storage with a shared server-side database, role-based permissions so each unit uploads only its own data, hiding percentages that could reveal a suppressed group, more automated testing, and continued UI/UX refinement based on demo feedback.
+Next steps include confirming the unit list and data fields with stakeholders, replacing browser storage with a shared server-side database, role-based permissions so each unit uploads only its own data, more automated testing, and continued UI/UX refinement based on demo feedback.

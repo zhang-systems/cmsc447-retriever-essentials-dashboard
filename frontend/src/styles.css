@@ -62,3 +62,42 @@ button.col{cursor:pointer}button.col:hover{background:#fff8d8}
 .field-select{height:38px;border:1px solid #cfd3d8;border-radius:6px;padding:0 10px;background:#fff;margin-bottom:14px;min-width:340px}
 .danger-btn{height:38px;border:1px solid #b42318;background:#fff;color:#b42318;border-radius:6px;padding:0 14px;font-weight:750;cursor:pointer}.danger-btn:hover{background:#fff1f0}
 @media(max-width:720px){.empty-banner{flex-direction:column;align-items:flex-start}.report-summary.three{grid-template-columns:1fr}.field-select{min-width:0;width:100%}}
+.stacked .col-bar.seg-b.seg-hidden{background:#9aa0a6;border-radius:4px 4px 0 0}
+/* ===== Upload page v2 ===== */
+.upload-panel{max-width:900px;margin-bottom:18px}
+.privacy-note{max-width:900px;box-sizing:border-box;background:#fff8d8;border:1px solid #f0d46b;border-radius:8px;padding:10px 14px;margin:0 0 18px;font-size:13px}
+.ready-badge{font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px solid}
+.ready-badge.ok{color:#1f7a3d;background:#eef8f1;border-color:#a8d7b6}.ready-badge.part{color:#8a5a00;background:#fff8e6;border-color:#f0d46b}.ready-badge.none{color:var(--muted);background:#f6f7f8;border-color:var(--border)}
+.status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.status-card{border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:#fafafa;display:flex;flex-direction:column;gap:4px}
+.status-card.off{background:#fff;border-style:dashed}
+.status-top{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.status-dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:900}
+.status-card.on .status-dot{background:#1f7a3d;color:#fff}.status-card.off .status-dot{border:1px solid #bbb;color:#999}
+.status-card strong{font-size:17px}.status-card.off strong{color:var(--muted);font-weight:600}
+.status-card small{color:var(--muted);font-size:12px}
+.drop-zone{border:2px dashed #c9cdd2;border-radius:10px;background:#fafafa;padding:30px 20px;text-align:center;cursor:pointer;margin-top:12px;transition:.15s}
+.drop-zone:hover,.drop-zone:focus-visible,.drop-zone.drag{border-color:var(--gold-dark);background:#fffbea;outline:none}
+.drop-icon{font-size:30px;line-height:1;margin-bottom:8px}
+.drop-title{font-size:17px;font-weight:800}.drop-title u{text-decoration-color:var(--gold);text-decoration-thickness:3px}
+.drop-sub{color:var(--muted);font-size:13px;margin-top:6px}
+.drop-sample{margin-top:14px;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;justify-content:center}.drop-sample[hidden]{display:none}
+.upload-result{margin-top:14px;border-radius:9px;padding:12px 14px;border:1px solid;font-size:14px}
+.upload-result[hidden]{display:none}
+.upload-result.good{background:#eef8f1;border-color:#a8d7b6}.upload-result.bad{background:#fff4f2;border-color:#f3b8b2}
+.upload-result ul{margin:6px 0 0;padding-left:18px}
+.result-main{display:flex;align-items:center;gap:12px}
+.result-main>div:nth-child(2){flex:1}
+.result-icon{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#fff;flex:none}
+.good .result-icon{background:#1f7a3d}.bad .result-icon{background:var(--down)}
+.result-counts{font-size:13px;color:#4b5158;margin-top:3px}.result-counts .warn{color:#8a5a00;font-weight:700}
+.result-actions{display:flex;gap:10px;align-items:center}
+.link-btn{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#1d4f91;cursor:pointer;text-decoration:underline}
+.problems{margin-top:8px;font-size:13px}.problems summary{cursor:pointer;color:var(--down);font-weight:700}
+.problems ul{max-height:200px;overflow:auto;color:var(--down)}
+.format-help{margin-top:16px;font-size:13px}.format-help summary{cursor:pointer;color:#4b5158;font-weight:700}
+.format-table{margin-top:10px}.format-table td{vertical-align:top}.format-table small{color:var(--muted)}
+.danger-row{max-width:900px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted);padding:4px 2px 20px}
+.danger-link{color:var(--down)}.muted-note{font-size:12px}.sep{color:#bbb}
+@media(max-width:720px){.status-grid{grid-template-columns:1fr}.result-main{flex-wrap:wrap}.format-table td:nth-child(3){display:none}}
+.upload-result.warn{background:#fff8e6;border-color:#f0d46b}.warn .result-icon{background:#b07a00}
