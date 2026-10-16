@@ -1,15 +1,64 @@
-"""Dean of Students Impact Dashboard server for local development and Render deployment."""
+"""Dean of Students Impact Dashboard server for local development and Render deployment.
+
+Sprint 2 adds role-based access:
+  Admin        can upload every file type, load sample data, clear data, and manage users
+  Contributor  can upload and remove Service Records for their own unit only
+  Viewer       can only look at the dashboard and export reports
+Users are demo accounts kept in memory. They reset when the server restarts.
+"""
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
-import json, os, secrets, socket
+import json, os, re, secrets, threading
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend"
 os.chdir(ROOT)
-SESSIONS = set()
-DEMO_EMAIL = "staff@umbc.edu"
+
 DEMO_PASSWORD = "Retriever2026!"
+ROLES = ("Admin", "Contributor", "Viewer")
+UNITS = ("Retriever Essentials", "Retriever CARE", "Off-Campus Student Services",
+         "Mosaic Center", "Pride Center", "Graduate Student Life", "Student Organizations")
+EMAIL_RE = re.compile(r"^[^@\s]+@umbc\.edu$")
+
+def _user(name, title, role, unit, status="Active", password=DEMO_PASSWORD):
+    return {"name": name, "title": title, "role": role, "unit": unit, "status": status, "password": password}
+
+# Demo accounts (fictional people). All use the demo password.
+USERS = {
+    "staff@umbc.edu":      _user("Demo Admin", "Dean of Students Office", "Admin", "All units"),
+    "essentials@umbc.edu": _user("Demo Contributor", "Assistant Director", "Contributor", "Retriever Essentials"),
+    "care@umbc.edu":       _user("Demo Case Manager", "Case Manager", "Contributor", "Retriever CARE"),
+    "viewer@umbc.edu":     _user("Demo Viewer", "Director", "Viewer", "All units"),
+}
+SESSIONS = {}          # session id -> email
+LOCK = threading.Lock()
+
+
+def public(email):
+    u = USERS[email]
+    return {"email": email, "name": u["name"], "title": u["title"], "role": u["role"], "unit": u["unit"], "status": u["status"]}
+
+
+def can(user, action, file_type=None, units=()):
+    """Server-side permission rule. Returns (allowed, message)."""
+    role = user["role"]
+    if role == "Admin":
+        return True, ""
+    if role == "Viewer":
+        return False, "Viewers can look at the dashboard but cannot change data."
+    # Contributor
+    if action == "upload" and file_type == "records":
+        other = sorted(set(units) - {user["unit"]})
+        if other:
+            return False, f"You can only upload records for {user['unit']}. This file also has: {', '.join(other)}."
+        return True, ""
+    if action == "clear_unit":
+        return True, ""
+    if action == "upload":
+        return False, "Only an Admin can upload Student Attributes or Enrollment (they come from Institutional Research)."
+    return False, "Only an Admin can do this."
+
 
 class Handler(SimpleHTTPRequestHandler):
     def _json(self, status, payload, cookie=None):
@@ -18,42 +67,103 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         if cookie: self.send_header("Set-Cookie", cookie)
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-        self.send_header("Pragma", "no-cache")
         self.end_headers(); self.wfile.write(body)
 
-    def _session(self):
+    def _email(self):
         cookie = SimpleCookie(self.headers.get("Cookie"))
         sid = cookie.get("retriever_session")
-        return sid.value if sid and sid.value in SESSIONS else None
-
+        email = SESSIONS.get(sid.value) if sid else None
+        return email if email in USERS and USERS[email]["status"] == "Active" else None
 
     def end_headers(self):
-        # Avoid stale JS/CSS while iterating on the local CMSC 447 prototype.
+        # Avoid stale JS/CSS while iterating on the prototype.
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         super().end_headers()
+
     def do_GET(self):
-        path=urlparse(self.path).path
+        path = urlparse(self.path).path
         if path == "/api/session":
-            return self._json(200, {"authenticated": bool(self._session())})
+            email = self._email()
+            return self._json(200, {"authenticated": bool(email), "user": public(email) if email else None})
+        if path == "/api/users":
+            email = self._email()
+            if not email: return self._json(401, {"ok": False, "message": "Please sign in."})
+            if USERS[email]["role"] != "Admin": return self._json(403, {"ok": False, "message": "Only an Admin can manage users."})
+            return self._json(200, {"ok": True, "users": [public(e) for e in USERS], "roles": ROLES, "units": UNITS})
         return super().do_GET()
 
     def do_POST(self):
-        path=urlparse(self.path).path
-        length=int(self.headers.get("Content-Length",0)); raw=self.rfile.read(length)
-        try: data=json.loads(raw or b"{}")
-        except Exception: return self._json(400,{"ok":False,"message":"Invalid request."})
+        path = urlparse(self.path).path
+        length = int(self.headers.get("Content-Length", 0)); raw = self.rfile.read(length)
+        try: data = json.loads(raw or b"{}")
+        except Exception: return self._json(400, {"ok": False, "message": "Invalid request."})
+
         if path == "/api/login":
-            if data.get("email","").strip().lower()==DEMO_EMAIL and data.get("password")==DEMO_PASSWORD:
-                sid=secrets.token_urlsafe(24); SESSIONS.add(sid)
-                return self._json(200,{"ok":True},f"retriever_session={sid}; Path=/; HttpOnly; SameSite=Lax")
-            return self._json(401,{"ok":False,"message":"Invalid email or password."})
+            email = str(data.get("email", "")).strip().lower()
+            u = USERS.get(email)
+            if not u or data.get("password") != u["password"]:
+                return self._json(401, {"ok": False, "message": "Invalid email or password."})
+            if u["status"] != "Active":
+                return self._json(403, {"ok": False, "message": "Your access request is waiting for Admin approval."})
+            sid = secrets.token_urlsafe(24); SESSIONS[sid] = email
+            return self._json(200, {"ok": True, "user": public(email)}, f"retriever_session={sid}; Path=/; HttpOnly; SameSite=Lax")
+
         if path == "/api/logout":
-            sid=self._session()
-            if sid: SESSIONS.discard(sid)
-            return self._json(200,{"ok":True},"retriever_session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax")
-        return self._json(404,{"ok":False})
+            cookie = SimpleCookie(self.headers.get("Cookie")); sid = cookie.get("retriever_session")
+            if sid: SESSIONS.pop(sid.value, None)
+            return self._json(200, {"ok": True}, "retriever_session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax")
+
+        if path == "/api/request-access":
+            email = str(data.get("email", "")).strip().lower()
+            name, unit, pw = str(data.get("name", "")).strip(), data.get("unit"), str(data.get("password", ""))
+            if not EMAIL_RE.match(email): return self._json(400, {"ok": False, "message": "Use your @umbc.edu email."})
+            if not name: return self._json(400, {"ok": False, "message": "Enter your name."})
+            if unit not in UNITS: return self._json(400, {"ok": False, "message": "Choose your unit."})
+            if len(pw) < 8: return self._json(400, {"ok": False, "message": "Password must be at least 8 characters."})
+            with LOCK:
+                if email in USERS: return self._json(409, {"ok": False, "message": "This email already has an account or a request."})
+                USERS[email] = _user(name, str(data.get("title", "")).strip(), "Viewer", unit, status="Pending", password=pw)
+            return self._json(200, {"ok": True, "message": "Request sent. An Admin will approve it."})
+
+        # Everything below needs a signed-in user.
+        email = self._email()
+        if not email: return self._json(401, {"ok": False, "message": "Please sign in."})
+        me = USERS[email]
+
+        if path == "/api/authorize":
+            ok, msg = can(me, data.get("action"), data.get("type"), data.get("units") or [])
+            return self._json(200 if ok else 403, {"ok": ok, "message": msg})
+
+        if not path.startswith("/api/users"):
+            return self._json(404, {"ok": False})
+        if me["role"] != "Admin":
+            return self._json(403, {"ok": False, "message": "Only an Admin can manage users."})
+
+        target = str(data.get("email", "")).strip().lower()
+        role, unit = data.get("role"), data.get("unit")
+        with LOCK:
+            if path == "/api/users/add":
+                if not EMAIL_RE.match(target): return self._json(400, {"ok": False, "message": "Use an @umbc.edu email."})
+                if target in USERS: return self._json(409, {"ok": False, "message": "This email already exists."})
+                if not str(data.get("name", "")).strip(): return self._json(400, {"ok": False, "message": "Enter a name."})
+                if role not in ROLES: return self._json(400, {"ok": False, "message": "Choose a role."})
+                if role == "Contributor" and unit not in UNITS: return self._json(400, {"ok": False, "message": "A Contributor needs one unit."})
+                USERS[target] = _user(data["name"].strip(), str(data.get("title", "")).strip(), role,
+                                      unit if role == "Contributor" else "All units")
+                return self._json(200, {"ok": True, "message": f"Added {target}. Demo password: {DEMO_PASSWORD}"})
+            if target not in USERS: return self._json(404, {"ok": False, "message": "User not found."})
+            if target == email: return self._json(400, {"ok": False, "message": "You cannot change or delete your own account here."})
+            if path == "/api/users/update":
+                if role not in ROLES: return self._json(400, {"ok": False, "message": "Choose a role."})
+                if role == "Contributor" and unit not in UNITS: return self._json(400, {"ok": False, "message": "A Contributor needs one unit."})
+                u = USERS[target]; u["role"] = role; u["unit"] = unit if role == "Contributor" else "All units"; u["status"] = "Active"
+                return self._json(200, {"ok": True, "message": f"Updated {target}."})
+            if path == "/api/users/delete":
+                del USERS[target]
+                for sid in [s for s, e in SESSIONS.items() if e == target]: SESSIONS.pop(sid)
+                return self._json(200, {"ok": True, "message": f"Removed {target}."})
+        return self._json(404, {"ok": False})
 
 
 def get_port():
@@ -64,12 +174,12 @@ def get_port():
         return 8000
 
 if __name__ == "__main__":
-    port=get_port()
-    host="0.0.0.0"
-    print("="*58)
+    port = get_port()
+    print("=" * 58)
     print("Dean of Students Impact Dashboard server is running")
     print(f"Local URL: http://127.0.0.1:{port}")
-    print(f"Demo login: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+    print(f"Demo password for all accounts: {DEMO_PASSWORD}")
+    for e, u in USERS.items(): print(f"  {u['role']:<12} {e}  ({u['unit']})")
     print("Press Ctrl+C to stop the server.")
-    print("="*58)
-    ThreadingHTTPServer((host,port),Handler).serve_forever()
+    print("=" * 58)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

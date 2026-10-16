@@ -53,6 +53,13 @@ We were asked to build our own simulated dataset and keep moving. Here is where 
 ## Implemented Features
 
 - Staff demo **Sign In / Sign Out**
+- **Role-based access** (checked by the server):
+  - **Viewer:** sees the dashboard and exports reports
+  - **Contributor:** also uploads and removes Service Records for **their own unit only**
+  - **Admin:** everything, plus Student Attributes, Enrollment, sample data, Clear All Data, and users
+- **Manage Users** page (Admin): add users, change role and unit, delete users, approve or reject access requests
+- **Request access** on the sign-in page; the account stays pending until an Admin approves it
+- **Month-over-month strip** on the Overview: unique students, interactions, and first-time students for the last full month vs the month before (numbers only, no conclusions)
 - **Search** for pages, units, and semesters
 - **Semester** filter (Spring / Summer / Fall) plus **Start Date / End Date**
 - **Unit** filter: all units, one area (Basic Needs or Engagement & Belonging), or one unit
@@ -72,7 +79,7 @@ We were asked to build our own simulated dataset and keep moving. Here is where 
 - **Downloadable templates** for the three file types
 - **Upload validation:** rejects files with name, campus ID, or email columns; checks each row's key, unit, date, and activity
 - **Duplicate Prevention** using `Student_Key + Unit + Date + Activity_Type`
-- **Data History** with file type, records imported, and status
+- **Data History** with file type, records imported, status, and who uploaded it
 - **Reports** with a filter summary and two exports (reach summary and representation table), counts only
 - **Help** page
 - Data saved in the browser (IndexedDB), with **Clear All Data**
@@ -138,6 +145,8 @@ Sign Out
 Sprint 2 testing focuses on the integrated user workflow:
 
 - Sign-in / sign-out behavior
+- Roles: a Contributor's file with another unit's rows is rejected; a Contributor cannot upload Student Attributes or Enrollment; a Viewer has no Upload page; Manage Users is Admin-only
+- Access request → pending sign-in blocked → Admin approves as Contributor → user signs in
 - Empty start: all KPIs show 0 and each chart shows an upload message
 - Uploading each of the three file types with automatic type detection, preview, and confirm; rejecting a file whose columns match no type
 - Missing-file messages (for example, Participation Rate before Enrollment is uploaded)
@@ -173,7 +182,7 @@ cmsc447-retriever-essentials-dashboard/
 ├── backend/
 │   ├── app.py                         Sprint 1 Flask prototype (old schema, not used)
 │   └── server/
-│       └── server.py                  Serves the dashboard + demo sign-in
+│       └── server.py                  Serves the dashboard, sign-in, roles, and users
 ├── frontend/
 │   ├── data/
 │   │   └── sample/
@@ -207,12 +216,16 @@ Open:
 http://127.0.0.1:8000
 ```
 
-Demo account:
+Demo accounts (password for all: `Retriever2026!`; click one on the sign-in page to fill it):
 
-```text
-Email: staff@umbc.edu
-Password: Retriever2026!
-```
+| Role | Email | Unit |
+| --- | --- | --- |
+| Admin | staff@umbc.edu | All units |
+| Contributor | essentials@umbc.edu | Retriever Essentials |
+| Contributor | care@umbc.edu | Retriever CARE |
+| Viewer | viewer@umbc.edu | All units |
+
+Users are demo accounts kept in server memory. Added users and approved requests reset when the server restarts.
 
 ## Make an Upload File from a Unit's Export
 
@@ -257,7 +270,9 @@ Sprint 1 is preserved as the earlier prototype/foundation version, while `main` 
 8. Upload `sample_uploads/portfolio_2026-10-01_to_2026-10-09.csv`, then upload it again to show duplicates skipped.
 9. Upload `test_contains_pii.csv` and `test_invalid_rows.csv` to show the privacy and row checks.
 10. Open Data History, then Reports, and export the reach summary.
-11. Sign out.
+11. Open **Manage Users** and show the three roles.
+12. Sign out, sign in as `essentials@umbc.edu`, and upload `portfolio_2026-10-01_to_2026-10-09.csv`. It is rejected because it has other units' rows. Show that Student Attributes is also rejected.
+13. Sign in as `viewer@umbc.edu` and show that Upload Data is hidden.
 
 ## Assumptions to Confirm with Stakeholders
 
@@ -268,4 +283,4 @@ Sprint 1 is preserved as the earlier prototype/foundation version, while `main` 
 
 ## Sprint 2 → Next Sprint
 
-Next steps include confirming the unit list and data fields with stakeholders, replacing browser storage with a shared server-side database, role-based permissions so each unit uploads only its own data, more automated testing, and continued UI/UX refinement based on demo feedback.
+Next steps include confirming the unit list and data fields with stakeholders, replacing browser storage with a shared server-side database (so role checks also protect the stored data, and users are saved), letting users edit their own profile, more automated testing, and continued UI/UX refinement based on demo feedback.

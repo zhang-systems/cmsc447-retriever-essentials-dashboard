@@ -44,6 +44,7 @@ let TERMS = [];              // [{name, start, end}]
 let MIN_DATE = '', MAX_DATE = '';
 let FIRST_VISIT = new Map(); // `${unit}|${key}` or `*|${key}` -> first date
 let VIEW = null;             // last computed view (used by reports/export)
+let ME = null;               // signed-in user {email, name, role, unit}
 
 // ------------------------------------------------------------------ helpers
 const fmt = n => Number(n || 0).toLocaleString();
@@ -139,7 +140,7 @@ async function persist(which) {
 function getUploadHistory() { try { return JSON.parse(localStorage.getItem(STORE_HISTORY) || '[]'); } catch { return []; } }
 function saveUploadHistory(h) { try { localStorage.setItem(STORE_HISTORY, JSON.stringify(h)); } catch (e) { console.error(e); } }
 function logUpload(type, name, records, status) {
-  const h = getUploadHistory(); h.unshift({ date: new Date().toLocaleString(), type, name, records, status }); saveUploadHistory(h); renderHistory();
+  const h = getUploadHistory(); h.unshift({ date: new Date().toLocaleString(), type, name, records, status, by: ME?.email || '' }); saveUploadHistory(h); renderHistory();
 }
 
 // ------------------------------------------------------------------ load
@@ -168,6 +169,7 @@ function refreshAll(toLatest) {
 }
 
 async function loadSampleData() {
+  if (!(await allowed('sample'))) return;
   if ((RECORDS.length || STUDENTS.size || Object.keys(ENROLL).length) &&
       !window.confirm('Load Sample Data replaces all data currently in this browser with the synthetic sample. Continue?')) return;
   const btns = document.querySelectorAll('.sample-btn'); btns.forEach(b => { b.disabled = true; b.dataset.label ??= b.textContent; b.textContent = 'Loading…'; });
@@ -182,11 +184,24 @@ async function loadSampleData() {
   finally { btns.forEach(b => { b.disabled = false; b.textContent = b.dataset.label; }); }
 }
 async function clearAllData() {
+  if (!(await allowed('clear_all'))) return;
   if (!window.confirm('Delete ALL dashboard data stored in this browser (service records, student attributes, and enrollment)? This cannot be undone.')) return;
   RECORDS = []; STUDENTS = new Map(); ENROLL = {};
   await idbClear();
   logUpload('All', '—', 0, 'All data cleared');
   refreshAll(true);
+}
+
+/** Contributor: remove every service record for their own unit. */
+async function clearUnitData() {
+  const unit = ME?.unit, n = RECORDS.filter(r => r.u === unit).length;
+  if (!(await allowed('clear_unit'))) return;
+  if (!n) return alert(`There are no ${unit} records to remove.`);
+  if (!window.confirm(`Remove all ${fmt(n)} ${unit} service records from this browser? Other units are not affected. This cannot be undone.`)) return;
+  RECORDS = RECORDS.filter(r => r.u !== unit);
+  await persist('records');
+  logUpload('Service Records', '—', n, `Removed all ${unit} records`);
+  refreshAll(false);
 }
 
 function rebuildIndexes() {
@@ -255,6 +270,7 @@ function renderEmpty() {
   ['kpiUniqueNote', 'kpiMultiNote', 'kpiRateNote', 'kpiVisitsNote'].forEach(id => ($(id).textContent = ''));
   const msg = '<div class="empty">No data yet. Upload Service Records to see this chart.</div>';
   ['unitChart', 'overlapCounts', 'termChart', 'monthlyChart', 'repTable'].forEach(id => ($(id).innerHTML = msg));
+  $('insights').hidden = true;
   $('overlapPairs').innerHTML = ''; $('monthlyNote').textContent = ''; $('pairsHead').hidden = true;
   $('startDate').value = ''; $('endDate').value = '';
   updateReportSummary();
@@ -266,7 +282,7 @@ function render() {
   $('overviewTitle').textContent = v.sel ? selLabel(v.sel) : 'Portfolio Overview';
   $('overviewSubtitle').textContent = `${v.start} to ${v.end}` + (v.end === MAX_DATE ? ' (latest data)' : '') +
     ` · ${selLabel(v.sel)}`;
-  renderKPIs(); renderUnitChart(); renderOverlap(); renderTermChart(); renderMonthly(); renderRepresentation();
+  renderInsights(); renderKPIs(); renderUnitChart(); renderOverlap(); renderTermChart(); renderMonthly(); renderRepresentation();
   updateReportSummary();
 }
 
@@ -274,6 +290,33 @@ function changeNote(now, before, label) {
   if (!before) return '';
   const ch = (now - before) / before;
   return `<span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${pct(Math.abs(ch), 0)}</span> vs same dates ${label}`;
+}
+
+/** "This month vs last month" strip. Numbers only — leaders draw their own conclusions. */
+function renderInsights() {
+  const v = VIEW, box = $('insights');
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let y = +v.end.slice(0, 4), m = +v.end.slice(5, 7);
+  if (+v.end.slice(8) < lastDay(y, m)) { m--; if (!m) { m = 12; y--; } }      // use the last full month
+  const key = (yy, mm) => `${yy}-${String(mm).padStart(2, '0')}`;
+  const cur = key(y, m), prev = m === 1 ? key(y - 1, 12) : key(y, m - 1);
+  if (prev < MIN_DATE.slice(0, 7)) { box.hidden = true; return; }
+  const unit = v.sel && !v.sel.startsWith('area:') ? v.sel : '*';
+  const stats = mo => {
+    const rows = RECORDS.filter(r => r.d.slice(0, 7) === mo && unitMatch(r.u, v.sel)), u = uniqueIn(rows);
+    let first = 0; for (const k of u) if (FIRST_VISIT.get(`${unit}|${k}`)?.slice(0, 7) === mo) first++;
+    return { u: u.size, n: rows.length, f: first };
+  };
+  const a = stats(cur), b = stats(prev);
+  const chip = (now, before, label) => {
+    if (isSmall(now) || isSmall(before) || !before) return `<span class="insight"><b class="flat">—</b>${label} <small>(too few to compare)</small></span>`;
+    const ch = (now - before) / before, cls = Math.abs(ch) < 0.005 ? 'flat' : ch > 0 ? 'up' : 'down';
+    return `<span class="insight" title="${fmt(now)} vs ${fmt(before)}"><b class="${cls}">${cls === 'flat' ? '● 0%' : (ch > 0 ? '▲ +' : '▼ ') + pct(ch, 0).replace('-', '−')}</b>${label} <small>(${fmt(now)} vs ${fmt(before)})</small></span>`;
+  };
+  const mName = mo => `${MONTHS[+mo.slice(5) - 1]} ${mo.slice(0, 4)}`;
+  box.innerHTML = `<div class="insights-title">${mName(cur)} vs ${mName(prev)}<small>${esc(selLabel(v.sel))} · last full month in the selected dates</small></div>
+    ${chip(a.u, b.u, 'unique students')}${chip(a.n, b.n, 'interactions')}${chip(a.f, b.f, 'first-time students')}`;
+  box.hidden = false;
 }
 
 function renderKPIs() {
@@ -458,7 +501,9 @@ function renderRepresentation() {
 // ------------------------------------------------------------------ pages
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page'));
+  if ((name === 'users' && ME?.role !== 'Admin') || (name === 'upload' && ME?.role === 'Viewer')) name = 'overview';
   $(name + 'Page').classList.add('active-page');
+  if (name === 'users') loadUsers();
   document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === name));
   if (innerWidth < 720) $('sidebar').classList.remove('open');
 }
@@ -555,6 +600,12 @@ async function handleFile(f) {
     logUpload('Unknown', f.name, 0, 'Rejected - unknown file type'); return;
   }
   const label = UPLOAD_TYPES[type].label;
+  const units = type === 'records' ? [...new Set(rows.map(r => r.Unit).filter(u => UNIT_AREA[u]))] : [];
+  const auth = await authorize('upload', type, units);
+  if (!auth.ok) {
+    showResult('bad', `<strong>Not allowed: ${label}.</strong> ${esc(auth.message)} Nothing was added.`);
+    logUpload(label, f.name, 0, 'Rejected - no permission'); $('csvFile').value = ''; return;
+  }
   let lines = [], errors, ok;
   if (type === 'records') {
     const r = importRecords(rows, true); errors = r.errors; ok = r.added;
@@ -625,8 +676,8 @@ function renderDataStatus() {
 
 function renderHistory() {
   const h = getUploadHistory();
-  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td><button class="delete-history-btn" type="button" data-history-index="${i}">Delete</button></td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">No uploads yet.</td></tr>';
+  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td>${esc(x.by || '—')}</td><td>${ME?.role === 'Admin' ? `<button class="delete-history-btn" type="button" data-history-index="${i}">Delete</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">No uploads yet.</td></tr>';
   document.querySelectorAll('.delete-history-btn').forEach(btn => (btn.onclick = () => deleteHistoryEntry(Number(btn.dataset.historyIndex))));
 }
 function deleteHistoryEntry(i) {
@@ -697,7 +748,7 @@ function bindEvents() {
   drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
   document.querySelectorAll('[data-template]').forEach(b => (b.onclick = () => downloadTemplate(b.dataset.template)));
   document.querySelectorAll('.sample-btn').forEach(b => (b.onclick = loadSampleData));
-  $('clearDataBtn').onclick = clearAllData;
+  $('clearDataBtn').onclick = clearAllData; $('clearUnitBtn').onclick = clearUnitData;
   $('goUploadBtn').onclick = () => showPage('upload'); $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');
 }
 init().catch(err => { console.error(err); $('overviewSubtitle').textContent = 'Could not open browser storage. Use a normal (not private) browser window.'; });
@@ -706,7 +757,7 @@ init().catch(err => { console.error(err); $('overviewSubtitle').textContent = 'C
 async function checkSession() {
   try {
     const r = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
-    const j = await r.json(); setAuthenticated(Boolean(j.authenticated));
+    const j = await r.json(); setAuthenticated(Boolean(j.authenticated)); applyRole(j.user);
     if (!j.authenticated) { $('loginPassword').value = ''; showPage('overview'); }
   } catch { setAuthenticated(false); }
 }
@@ -715,7 +766,7 @@ async function login() {
   $('loginMessage').textContent = '';
   const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ email: $('loginEmail').value, password: $('loginPassword').value }) });
   const j = await r.json();
-  if (r.ok) { setAuthenticated(true); showPage('overview'); } else $('loginMessage').textContent = j.message || 'Sign in failed.';
+  if (r.ok) { applyRole(j.user); setAuthenticated(true); showPage('overview'); } else $('loginMessage').textContent = j.message || 'Sign in failed.';
 }
 async function logout() {
   const btn = $('signOutBtn'); btn.disabled = true; btn.textContent = 'Signing Out...';
@@ -727,9 +778,93 @@ async function logout() {
   finally { btn.disabled = false; btn.textContent = 'Sign Out'; }
 }
 
+// ------------------------------------------------------------------ roles & permissions
+/** Asks the server whether the signed-in user may do this. The server makes the decision. */
+async function authorize(action, type, units = []) {
+  try {
+    const r = await fetch('/api/authorize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ action, type, units }) });
+    const j = await r.json(); return { ok: r.ok && j.ok, message: j.message || 'Please sign in again.' };
+  } catch { return { ok: false, message: 'Could not reach the server.' }; }
+}
+async function allowed(action) { const a = await authorize(action); if (!a.ok) alert(a.message); return a.ok; }
+
+function applyRole(user) {
+  ME = user || null;
+  document.body.dataset.role = ME?.role || '';
+  $('userChip').innerHTML = ME ? `${esc(ME.name)} · <b>${esc(ME.role)}</b>${ME.role === 'Contributor' ? ` · ${esc(ME.unit)}` : ''}` : '';
+  $('roleNote').innerHTML = !ME ? '' : ME.role === 'Admin' ? '<b>Admin:</b> you can upload all three file types.'
+    : ME.role === 'Contributor' ? `<b>Contributor — ${esc(ME.unit)}:</b> you can upload Service Records for your unit only. Student Attributes and Enrollment are uploaded by an Admin.` : '';
+  renderHistory();
+  if (document.querySelector('#usersPage.active-page, #uploadPage.active-page')) showPage(document.querySelector('.active-page').id.replace('Page', ''));
+}
+
+// ------------------------------------------------------------------ manage users (Admin)
+let USER_META = { roles: [], units: [] };
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) } : { credentials: 'same-origin', cache: 'no-store' });
+  const j = await r.json().catch(() => ({})); return { ok: r.ok && j.ok !== false, ...j };
+}
+function usersMsg(ok, text) { const el = $('usersMessage'); el.className = `upload-result ${ok ? 'good' : 'bad'}`; el.textContent = text; el.hidden = false; }
+const opts = (list, sel) => list.map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('');
+async function loadUsers() {
+  const j = await api('/api/users');
+  if (!j.ok) { usersMsg(false, j.message || 'Could not load users.'); return; }
+  USER_META = { roles: j.roles, units: j.units };
+  $('newRole').innerHTML = opts(j.roles, 'Viewer'); $('newUnit').innerHTML = opts(['All units', ...j.units], 'All units');
+  const unitCell = u => `<select class="unit-select" data-field="unit" data-want="${esc(u.unit)}">${opts(['All units', ...j.units], u.unit)}</select>`;
+  const pending = j.users.filter(u => u.status === 'Pending'), active = j.users.filter(u => u.status !== 'Pending');
+  $('pendingCard').hidden = !pending.length;
+  $('pendingBody').innerHTML = pending.map(u => `<tr data-email="${esc(u.email)}"><td><b>${esc(u.name)}</b><small>${esc(u.title)}</small></td><td>${esc(u.email)}</td><td>${unitCell(u)}</td>
+    <td><select class="role-select" data-field="role">${opts(j.roles, 'Viewer')}</select></td>
+    <td><div class="user-actions"><button type="button" class="gold-btn" data-act="update">Approve</button><button type="button" class="outline-btn" data-act="delete">Reject</button></div></td></tr>`).join('');
+  $('usersBody').innerHTML = active.map(u => { const me = u.email === ME?.email;
+    return `<tr data-email="${esc(u.email)}"><td><b>${esc(u.name)}</b>${me ? '<span class="badge-you">You</span>' : ''}<small>${esc(u.title)}</small></td><td>${esc(u.email)}</td>
+    <td>${me ? esc(u.role) : `<select class="role-select" data-field="role">${opts(j.roles, u.role)}</select>`}</td>
+    <td>${me ? esc(u.unit) : unitCell(u)}</td>
+    <td>${me ? '' : '<div class="user-actions"><button type="button" class="gold-btn" data-act="update">Save</button><button type="button" class="outline-btn" data-act="delete">Delete</button></div>'}</td></tr>`; }).join('');
+  document.querySelectorAll('#usersPage tr[data-email]').forEach(syncUnitSelect);
+}
+/** A Contributor needs one unit; Admin and Viewer see all units. */
+function syncUnitSelect(row) {
+  const role = row.querySelector('[data-field="role"]')?.value || $('newRole').value, unit = row.querySelector('[data-field="unit"]') || $('newUnit');
+  if (!unit) return;
+  if (role === 'Contributor') { if (unit.value === 'All units') unit.value = USER_META.units.includes(unit.dataset.want) ? unit.dataset.want : USER_META.units[0]; unit.querySelector('option').disabled = true; unit.disabled = false; }
+  else { unit.querySelector('option').disabled = false; unit.value = 'All units'; unit.disabled = true; }
+}
+async function userAction(row, act) {
+  const email = row.dataset.email;
+  if (act === 'delete' && !window.confirm(`Remove ${email}? They will no longer be able to sign in.`)) return;
+  const body = { email, role: row.querySelector('[data-field="role"]')?.value, unit: row.querySelector('[data-field="unit"]')?.value };
+  const j = await api(`/api/users/${act}`, body);
+  usersMsg(j.ok, j.message || 'Something went wrong.'); if (j.ok) loadUsers();
+}
+async function addUser(e) {
+  e.preventDefault();
+  const j = await api('/api/users/add', { name: $('newName').value, title: $('newTitle').value, email: $('newEmail').value, role: $('newRole').value, unit: $('newUnit').value });
+  usersMsg(j.ok, j.message || 'Could not add user.');
+  if (j.ok) { $('addUserForm').reset(); $('addUserForm').hidden = true; loadUsers(); }
+}
+async function requestAccess() {
+  const m = $('requestMessage'); m.className = 'login-message'; m.textContent = '';
+  const j = await api('/api/request-access', { name: $('reqName').value, title: $('reqTitle').value, email: $('reqEmail').value, unit: $('reqUnit').value, password: $('reqPassword').value });
+  m.textContent = j.message || 'Could not send request.'; if (j.ok) { m.classList.add('ok'); $('reqPassword').value = ''; }
+}
+function bindUserEvents() {
+  $('reqUnit').innerHTML = UNITS.map(u => `<option>${esc(u.name)}</option>`).join('');
+  $('showRequestBtn').onclick = () => { $('requestForm').hidden = !$('requestForm').hidden; };
+  $('sendRequestBtn').onclick = requestAccess;
+  document.querySelectorAll('.demo-user').forEach(b => (b.onclick = () => { $('loginEmail').value = b.dataset.email; $('loginPassword').value = 'Retriever2026!'; $('loginPassword').focus(); }));
+  $('addUserToggle').onclick = () => { $('addUserForm').hidden = !$('addUserForm').hidden; syncUnitSelect($('addUserForm')); };
+  $('addUserCancel').onclick = () => { $('addUserForm').reset(); $('addUserForm').hidden = true; };
+  $('addUserForm').onsubmit = addUser;
+  $('usersPage').addEventListener('change', e => { if (e.target.matches('[data-field="role"], #newRole')) syncUnitSelect(e.target.closest('tr') || $('addUserForm')); });
+  $('usersPage').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) userAction(b.closest('tr'), b.dataset.act); });
+}
+bindUserEvents();
+
 // ------------------------------------------------------------------ search
 const SEARCH_ITEMS = () => [
-  ...[['Portfolio Overview', 'overview'], ['Upload Data', 'upload'], ['Data History', 'history'], ['Reports', 'reports'], ['Help', 'help']].map(([label, value]) => ({ label, detail: 'Page', type: 'page', value })),
+  ...[['Portfolio Overview', 'overview'], ME?.role !== 'Viewer' && ['Upload Data', 'upload'], ['Data History', 'history'], ['Reports', 'reports'], ME?.role === 'Admin' && ['Manage Users', 'users'], ['Help', 'help']].filter(Boolean).map(([label, value]) => ({ label, detail: 'Page', type: 'page', value })),
   ...UNITS.map(u => ({ label: u.name, detail: `Unit · ${u.area}`, type: 'unit', value: u.name })),
   ...TERMS.map(t => ({ label: t.name, detail: 'Semester', type: 'term', value: t.name })),
 ];

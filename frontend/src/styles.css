@@ -101,3 +101,22 @@ button.col{cursor:pointer}button.col:hover{background:#fff8d8}
 .danger-link{color:var(--down)}.muted-note{font-size:12px}.sep{color:#bbb}
 @media(max-width:720px){.status-grid{grid-template-columns:1fr}.result-main{flex-wrap:wrap}.format-table td:nth-child(3){display:none}}
 .upload-result.warn{background:#fff8e6;border-color:#f0d46b}.warn .result-icon{background:#b07a00}
+/* ---- roles & users (Sprint 2) ---- */
+body[data-role="Viewer"] [data-editor-only],body:not([data-role="Admin"]) [data-admin-only],body:not([data-role="Contributor"]) [data-contributor-only]{display:none!important}
+.user-chip{font-size:12px;color:#ddd;white-space:nowrap}.user-chip b{color:var(--gold)}
+.demo-list{display:grid;gap:5px;margin-top:8px}.demo-user{text-align:left;border:1px solid #f0d46b;background:#fff;border-radius:6px;padding:6px 9px;font-size:12px;cursor:pointer}.demo-user:hover{background:#fffbea}.demo-user b{display:inline-block;min-width:82px}
+.request-link{font-size:13px;color:var(--muted);margin:14px 0 0}.request-form{border-top:1px solid var(--border);margin-top:14px;padding-top:6px}.request-form h2{font-size:18px;margin:10px 0 0}
+.login-card select{width:100%;height:42px;border:1px solid #cfd3d8;border-radius:7px;padding:0 9px;margin-top:7px;background:#fff}
+.login-message.ok{color:#1f7a3d}
+.role-note{background:#f2f6fd;border:1px solid #b9cdee;border-radius:8px;padding:10px 14px;font-size:13px;margin:0 0 12px}.role-note:empty{display:none}
+.role-guide{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.role-guide div{background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px}
+.user-table select{height:32px;border:1px solid #cfd3d8;border-radius:6px;padding:0 6px;background:#fff;max-width:210px}
+.user-table td small{display:block;color:var(--muted)}.user-actions{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.user-actions .gold-btn,.user-actions .outline-btn{height:32px;padding:0 12px}
+.badge-you{font-size:11px;font-weight:800;background:#fff4c4;border-radius:999px;padding:2px 8px;margin-left:6px}
+.add-user-form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0;padding:14px;background:#fafafa;border:1px solid var(--border);border-radius:8px}.add-user-form label{font-size:12px;font-weight:750}.add-user-form input,.add-user-form select{display:block;width:100%;height:36px;margin-top:5px;border:1px solid #cfd3d8;border-radius:6px;padding:0 9px;background:#fff}.add-user-form .btn-row{align-self:end}
+.add-user-form[hidden],#pendingCard[hidden]{display:none}
+#usersMessage{margin:12px 0}
+.insights{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;background:#fff;border:1px solid var(--border);border-left:5px solid var(--gold);border-radius:10px;padding:12px 18px;margin-bottom:18px}.insights[hidden]{display:none}
+.insights-title{font-weight:850;font-size:14px}.insights-title small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+.insight{font-size:13px}.insight b{font-size:15px;margin-right:4px}.insight .flat{color:var(--muted);font-weight:800}
+@media(max-width:720px){.role-guide,.add-user-form{grid-template-columns:1fr}.user-chip{display:none}}
