@@ -120,3 +120,64 @@ body[data-role="Viewer"] [data-editor-only],body:not([data-role="Admin"]) [data-
 .insights-title{font-weight:850;font-size:14px}.insights-title small{display:block;font-weight:500;color:var(--muted);font-size:12px}
 .insight{font-size:13px}.insight b{font-size:15px;margin-right:4px}.insight .flat{color:var(--muted);font-weight:800}
 @media(max-width:720px){.role-guide,.add-user-form{grid-template-columns:1fr}.user-chip{display:none}}
+
+
+
+
+
+
+
+
+
+/* login visibility*/
+
+.login-screen input::placeholder {
+  color: #777;
+  opacity: 1;
+}
+
+.login-screen input:focus {
+  outline: 2px solid #fdb515;
+  outline-offset: 1px;
+}
+
+.login-screen label {
+  display: block;
+}
+
+.login-screen input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Password visibility*/
+
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-wrapper input {
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 45px;
+}
+
+.toggle-password {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 18px;
+  padding: 5px;
+  color: #555;
+}
+
+.toggle-password:hover {
+  color: #000;
+}

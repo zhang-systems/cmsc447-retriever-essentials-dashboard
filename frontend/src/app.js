@@ -762,12 +762,7 @@ async function checkSession() {
   } catch { setAuthenticated(false); }
 }
 function setAuthenticated(ok) { $('loginPage').classList.toggle('hidden', ok); $('appShell').classList.toggle('hidden-app', !ok); }
-async function login() {
-  $('loginMessage').textContent = '';
-  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ email: $('loginEmail').value, password: $('loginPassword').value }) });
-  const j = await r.json();
-  if (r.ok) { applyRole(j.user); setAuthenticated(true); showPage('overview'); } else $('loginMessage').textContent = j.message || 'Sign in failed.';
-}
+
 async function logout() {
   const btn = $('signOutBtn'); btn.disabled = true; btn.textContent = 'Signing Out...';
   try {
@@ -844,16 +839,11 @@ async function addUser(e) {
   usersMsg(j.ok, j.message || 'Could not add user.');
   if (j.ok) { $('addUserForm').reset(); $('addUserForm').hidden = true; loadUsers(); }
 }
-async function requestAccess() {
-  const m = $('requestMessage'); m.className = 'login-message'; m.textContent = '';
-  const j = await api('/api/request-access', { name: $('reqName').value, title: $('reqTitle').value, email: $('reqEmail').value, unit: $('reqUnit').value, password: $('reqPassword').value });
-  m.textContent = j.message || 'Could not send request.'; if (j.ok) { m.classList.add('ok'); $('reqPassword').value = ''; }
-}
+
 function bindUserEvents() {
   $('reqUnit').innerHTML = UNITS.map(u => `<option>${esc(u.name)}</option>`).join('');
-  $('showRequestBtn').onclick = () => { $('requestForm').hidden = !$('requestForm').hidden; };
-  $('sendRequestBtn').onclick = requestAccess;
-  document.querySelectorAll('.demo-user').forEach(b => (b.onclick = () => { $('loginEmail').value = b.dataset.email; $('loginPassword').value = 'Retriever2026!'; $('loginPassword').focus(); }));
+ 
+
   $('addUserToggle').onclick = () => { $('addUserForm').hidden = !$('addUserForm').hidden; syncUnitSelect($('addUserForm')); };
   $('addUserCancel').onclick = () => { $('addUserForm').reset(); $('addUserForm').hidden = true; };
   $('addUserForm').onsubmit = addUser;
@@ -886,8 +876,8 @@ function renderSearch(q) {
     : '<div class="search-result search-empty">No matching page, unit, or semester.</div>';
   document.body.appendChild(box);
 }
-$('loginBtn').onclick = login;
-$('loginPassword').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+
+
 $('signOutBtn').addEventListener('click', e => { e.preventDefault(); logout(); });
 $('searchInput').oninput = e => renderSearch(e.target.value);
 $('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter' && activeSearchHits.length) { e.preventDefault(); runSearchResult(activeSearchHits[0]); } if (e.key === 'Escape') document.querySelector('.search-results')?.remove(); });
