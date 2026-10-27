@@ -7,34 +7,8 @@
   <link rel="stylesheet" href="src/styles.css?v=5.5" />
 </head>
 <body>
-  <section id="loginPage" class="login-screen">
-    <div class="login-card">
-      <div class="login-brand"><span>UMBC</span><b>|</b> Dean of Students</div>
-      <h1>Staff Sign In</h1><p>Sign in to access the portfolio impact dashboard.</p>
-      <label>Email<input id="loginEmail" type="email" value="staff@umbc.edu" autocomplete="username" /></label>
-      <label>Password<input id="loginPassword" type="password" value="Retriever2026!" autocomplete="current-password" /></label>
-      <button id="loginBtn" class="gold-btn login-btn">Sign In</button>
-      <div id="loginMessage" class="login-message"></div>
-      <div class="demo-note"><strong>Demo accounts</strong> (password <code>Retriever2026!</code>) — click to fill:
-        <div class="demo-list">
-          <button type="button" class="demo-user" data-email="staff@umbc.edu"><b>Admin</b> staff@umbc.edu</button>
-          <button type="button" class="demo-user" data-email="essentials@umbc.edu"><b>Contributor</b> essentials@umbc.edu · Retriever Essentials</button>
-          <button type="button" class="demo-user" data-email="viewer@umbc.edu"><b>Viewer</b> viewer@umbc.edu</button>
-        </div>
-      </div>
-      <p class="request-link">New staff member? <button type="button" id="showRequestBtn" class="link-btn">Request access</button></p>
-      <div id="requestForm" class="request-form" hidden>
-        <h2>Request Access</h2>
-        <label>Full name<input id="reqName" type="text" /></label>
-        <label>Position<input id="reqTitle" type="text" placeholder="e.g. Assistant Director" /></label>
-        <label>UMBC email<input id="reqEmail" type="email" placeholder="you@umbc.edu" /></label>
-        <label>Unit<select id="reqUnit"></select></label>
-        <label>Password (8+ characters)<input id="reqPassword" type="password" autocomplete="new-password" /></label>
-        <button id="sendRequestBtn" type="button" class="gold-btn login-btn">Send Request</button>
-        <div id="requestMessage" class="login-message"></div>
-      </div>
-    </div>
-  </section>
+  <div id="loginContainer"></div>
+  
 
   <div id="appShell" class="app-shell hidden-app">
   <header class="topbar">
@@ -135,53 +109,7 @@
     </section>
 
     <!-- ================= UPLOAD ================= -->
-    <section id="uploadPage" class="page">
-      <div class="page-title"><h1>Upload Data</h1><p>Load the three data files the dashboard needs. Data is saved in this browser.</p></div>
-
-      <p id="roleNote" class="role-note"></p>
-      <p class="privacy-note"><strong>Privacy:</strong> never upload names, campus IDs, or emails. Files with those columns are rejected. Use the anonymous Student_Key.</p>
-
-      <article class="card upload-panel">
-        <div class="card-heading"><h2>Data Loaded</h2><span id="readyBadge" class="ready-badge none">No data loaded yet</span></div>
-        <div id="dataStatus" class="status-grid"></div>
-      </article>
-
-      <article class="card upload-panel">
-        <h2>Add a File</h2>
-        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a CSV file to upload">
-          <div class="drop-icon">⤒</div>
-          <div class="drop-title">Drop a CSV file here, or <u>click to browse</u></div>
-          <div class="drop-sub">We detect the file type from its columns — no need to pick it first.</div>
-          <div id="sampleInline" class="drop-sample" data-admin-only>No file handy? <button type="button" class="outline-btn sample-btn">Load Sample Data</button></div>
-          <input id="csvFile" type="file" accept=".csv" hidden />
-        </div>
-        <div id="uploadResult" class="upload-result" hidden></div>
-
-        <details class="format-help">
-          <summary>File format help and templates</summary>
-          <table class="format-table"><thead><tr><th>File</th><th>Columns</th><th>What happens</th><th></th></tr></thead><tbody>
-            <tr><td><b>Service Records</b><br><small>from each unit</small></td><td>Student_Key, Unit, Date, Activity_Type</td><td>New rows are added; duplicates (same key, unit, date, activity) are skipped</td><td><button type="button" class="link-btn" data-template="records">Download template</button></td></tr>
-            <tr><td><b>Student Attributes</b><br><small>from Institutional Research</small></td><td>Student_Key, Level, College, First_Gen, Pell_Eligible, Race_Ethnicity, Residency, Transfer</td><td>New students are added; an existing key is updated</td><td><button type="button" class="link-btn" data-template="students">Download template</button></td></tr>
-            <tr><td><b>Enrollment</b><br><small>from Institutional Research</small></td><td>Term, Dimension, Group, Enrolled</td><td>Replaces the numbers for each semester in the file. Include one <code>All, All Students</code> row per semester.</td><td><button type="button" class="link-btn" data-template="enrollment">Download template</button></td></tr>
-          </tbody></table>
-          <p class="hint"><b>Student_Key</b> looks like <code>S3fa91c0e</code> and is made with <code>tools/make_student_key.py</code>. <b>Date</b>: YYYY-MM-DD or MM/DD/YYYY. <b>Unit</b> must be one of the seven units. <b>Term</b> looks like <code>Fall 2026</code>.</p>
-        </details>
-      </article>
-
-      <div class="danger-row" data-admin-only>
-        <span>Need a fresh start?</span>
-        <button type="button" class="link-btn sample-btn">Replace with sample data</button>
-        <span class="sep">·</span>
-        <button id="clearDataBtn" type="button" class="link-btn danger-link">Clear all data</button>
-        <span class="muted-note">(you'll be asked to confirm)</span>
-      </div>
-      <div class="danger-row" data-contributor-only>
-        <span>Uploaded something wrong?</span>
-        <button id="clearUnitBtn" type="button" class="link-btn danger-link">Remove all records for my unit</button>
-        <span class="muted-note">(you'll be asked to confirm)</span>
-      </div>
-    </section>
-
+    <div id="uploadContainer"></div>
     <!-- ================= HISTORY ================= -->
     <section id="historyPage" class="page">
       <div class="page-title"><h1>Data History</h1><p>Uploads and data changes in this browser.</p></div>
@@ -203,32 +131,8 @@
     </section>
 
     <!-- ================= USERS (Admin only) ================= -->
-    <section id="usersPage" class="page">
-      <div class="page-title"><h1>Manage Users</h1><p>Choose who can view the dashboard and who can upload data.</p></div>
-      <div class="role-guide">
-        <div><b>Viewer</b> — sees the dashboard and exports reports.</div>
-        <div><b>Contributor</b> — also uploads and removes Service Records for <u>one unit</u>.</div>
-        <div><b>Admin</b> — everything, plus Student Attributes, Enrollment, and users.</div>
-      </div>
-      <article id="pendingCard" class="card" hidden>
-        <h2>Access Requests</h2>
-        <div class="table-wrap"><table class="user-table"><thead><tr><th>Name</th><th>Email</th><th>Unit</th><th>Give role</th><th></th></tr></thead><tbody id="pendingBody"></tbody></table></div>
-      </article>
-      <article class="card">
-        <div class="card-heading"><h2>Users</h2><button id="addUserToggle" type="button" class="gold-btn">+ Add User</button></div>
-        <form id="addUserForm" class="add-user-form" hidden>
-          <label>Full name<input id="newName" required /></label>
-          <label>Position<input id="newTitle" /></label>
-          <label>UMBC email<input id="newEmail" type="email" placeholder="name@umbc.edu" required /></label>
-          <label>Role<select id="newRole" class="role-select"></select></label>
-          <label>Unit<select id="newUnit" class="unit-select"></select></label>
-          <div class="btn-row"><button type="submit" class="gold-btn">Add User</button><button type="button" id="addUserCancel" class="outline-btn">Cancel</button></div>
-        </form>
-        <div id="usersMessage" class="upload-result" hidden></div>
-        <div class="table-wrap"><table class="user-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Unit</th><th></th></tr></thead><tbody id="usersBody"></tbody></table></div>
-        <p class="hint">Demo only: users are kept in server memory and reset when the server restarts. New users sign in with the demo password.</p>
-      </article>
-    </section>
+    <div id="usersContainer"></div>
+    
 
     <!-- ================= HELP ================= -->
     <section id="helpPage" class="page">
@@ -244,7 +148,7 @@
     </section>
   </main>
 
-  <script src="src/app.js?v=5.5"></script>
+  <script src="src/load-pages.js"></script>
   </div>
 </body>
 </html>
