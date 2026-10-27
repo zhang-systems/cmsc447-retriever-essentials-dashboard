@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UMBC | Dean of Students Impact Dashboard</title>
+  <link rel="stylesheet" href="src/styles.css?v=5.5" />
+</head>
+<body>
+  <div id="loginContainer"></div>
+  
+
+  <div id="appShell" class="app-shell hidden-app">
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn mobile-only" aria-label="Toggle navigation">☰</button>
+    <div class="brand"><span class="brand-umbc">UMBC</span><span class="brand-divider">|</span><span>Dean of Students Impact Dashboard</span></div>
+    <div class="top-actions"><label class="search"><span>⌕</span><input id="searchInput" placeholder="Search" aria-label="Search" /></label><span id="userChip" class="user-chip"></span><button id="signOutBtn" class="signout">Sign Out</button></div>
+  </header>
+
+  <aside id="sidebar" class="sidebar">
+    <nav>
+      <div class="nav-section">DASHBOARD</div>
+      <button class="nav-item active" data-page="overview">▦ <span>Portfolio Overview</span></button>
+      <div class="nav-section">UNITS</div>
+      <button id="programToggle" class="nav-item">▾ <span>All Units</span></button>
+      <div id="programChildren" class="nav-children"></div>
+      <div class="nav-section">DATA</div>
+      <button class="nav-item" data-page="upload" data-editor-only>↑ <span>Upload Data</span></button>
+      <button class="nav-item" data-page="history">▤ <span>Data History</span></button>
+      <button class="nav-item" data-page="reports">▥ <span>Reports</span></button>
+      <div class="nav-section">SYSTEM</div>
+      <button class="nav-item" data-page="users" data-admin-only>👤 <span>Manage Users</span></button>
+      <button class="nav-item" data-page="help">? <span>Help</span></button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <!-- ================= OVERVIEW ================= -->
+    <section id="overviewPage" class="page active-page">
+      <div class="page-title"><h1 id="overviewTitle">Portfolio Overview</h1><p id="overviewSubtitle">Unique reach, overlap, and representation across Dean of Students units</p></div>
+
+      <div id="emptyState" class="empty-banner" hidden>
+        <div><strong>No data yet.</strong> Upload Service Records, Student Attributes, and Enrollment on the Upload page, or load the synthetic sample to explore the dashboard.</div>
+        <div class="btn-row"><button class="gold-btn sample-btn" type="button" data-admin-only>Load Sample Data</button><button id="goUploadBtn" class="outline-btn" type="button" data-editor-only>Go to Upload</button></div>
+      </div>
+
+      <section class="filter-card">
+        <div class="filter-grid">
+          <div><label for="termFilter">Semester</label><select id="termFilter"></select></div>
+          <div><label for="startDate">Start Date</label><input id="startDate" type="date" /></div>
+          <div><label for="endDate">End Date</label><input id="endDate" type="date" /></div>
+          <div><label for="unitFilter">Unit</label><select id="unitFilter"></select></div>
+          <button id="applyBtn" class="gold-btn">Apply</button>
+        </div>
+      </section>
+
+      <section id="insights" class="insights" hidden></section>
+
+      <section class="kpi-grid">
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Unique Students Reached</div><div id="kpiUnique" class="kpi-value">–</div><div id="kpiUniqueNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Served by 2+ Units</div><div id="kpiMulti" class="kpi-value">–</div><div id="kpiMultiNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Participation Rate</div><div id="kpiRate" class="kpi-value">–</div><div id="kpiRateNote" class="kpi-note"></div></div></article>
+        <article class="kpi"><div class="kpi-content"><div class="kpi-label">Total Interactions</div><div id="kpiVisits" class="kpi-value">–</div><div id="kpiVisitsNote" class="kpi-note"></div></div></article>
+      </section>
+
+      <section class="chart-grid">
+        <article class="card">
+          <h2>Unique Students by Unit</h2>
+          <p class="card-subtitle">Selected dates · change compares the same dates one year earlier · click a unit to filter</p>
+          <div id="unitChart"></div>
+        </article>
+        <article class="card">
+          <h2>How Many Units Does Each Student Use?</h2>
+          <p id="overlapSubtitle" class="card-subtitle">Students reached in the selected dates, by number of units used</p>
+          <div id="overlapCounts"></div>
+          <h3 class="mini-head" id="pairsHead">Most common unit pairs</h3>
+          <div id="overlapPairs"></div>
+        </article>
+      </section>
+
+      <section class="card wide-card">
+        <div class="card-heading">
+          <div><h2>Reach by Semester</h2><p class="card-subtitle" id="termTrendSubtitle">Unique students each semester and share of enrolled students reached</p></div>
+        </div>
+        <div id="termChart" class="col-chart"></div>
+      </section>
+
+      <section class="card wide-card">
+        <div class="card-heading">
+          <div><h2>First-time vs Returning Students by Month</h2><p class="card-subtitle">All months on record · first-time = first ever visit to this unit · bold labels mark where each semester starts</p></div>
+          <div class="inline-control"><label for="monthlyUnit">Unit</label><select id="monthlyUnit"></select></div>
+        </div>
+        <div class="legend"><span><i class="sw sw-a"></i>First-time</span><span><i class="sw sw-b"></i>Returning</span><span><i class="sw" style="background:#9aa0a6"></i>Split hidden (under 10)</span></div>
+        <div id="monthlyChart" class="col-chart stacked"></div>
+        <div id="monthlyNote" class="chart-note"></div>
+      </section>
+
+      <section class="card wide-card">
+        <div class="card-heading">
+          <div><h2>Representation vs Enrollment</h2><p class="card-subtitle" id="repSubtitle">Share of students served compared with share of students enrolled</p></div>
+          <div class="inline-control"><label for="repDimension">Compare by</label><select id="repDimension"></select></div>
+        </div>
+        <div class="legend"><span><i class="sw sw-b"></i>% of enrolled</span><span><i class="sw sw-a"></i>% of students served</span></div>
+        <div id="repTable" class="table-wrap"></div>
+        <p class="chart-note">Index = share served ÷ share enrolled. Below 0.80 is flagged <b>▼ Under</b>; above 1.25 is <b>▲ Over</b>. Groups with fewer than 10 students served are shown as &lt;10 to protect privacy.</p>
+      </section>
+
+      <p class="data-notice">All data shown is synthetic and does not represent actual UMBC students.</p>
+    </section>
+
+    <!-- ================= UPLOAD ================= -->
+    <div id="uploadContainer"></div>
+    <!-- ================= HISTORY ================= -->
+    <section id="historyPage" class="page">
+      <div class="page-title"><h1>Data History</h1><p>Uploads and data changes in this browser.</p></div>
+      <article class="card"><div class="table-wrap"><table><thead><tr><th>Upload Date</th><th>Type</th><th>File Name</th><th>Records Imported</th><th>Status</th><th>By</th><th></th></tr></thead><tbody id="historyBody"></tbody></table></div></article>
+    </section>
+
+    <!-- ================= REPORTS ================= -->
+    <section id="reportsPage" class="page">
+      <div class="page-title"><h1>Reports</h1><p>Export privacy-safe summary tables for the current filters.</p></div>
+      <article class="card report-card">
+        <h2>Current Filter Summary</h2>
+        <div id="reportSummary" class="report-summary"></div>
+        <div class="btn-row">
+          <button id="reportExportBtn" class="gold-btn">Export Reach Summary (CSV)</button>
+          <button id="repExportBtn" class="outline-btn">Export Representation Table (CSV)</button>
+        </div>
+        <p class="hint">Exports contain counts only, never Student_Keys. Counts under 10 are written as "&lt;10".</p>
+      </article>
+    </section>
+
+    <!-- ================= USERS (Admin only) ================= -->
+    <div id="usersContainer"></div>
+    
+
+    <!-- ================= HELP ================= -->
+    <section id="helpPage" class="page">
+      <div class="page-title"><h1>Help</h1><p>How the dashboard answers leadership's questions.</p></div>
+      <div class="help-grid">
+        <article class="card"><h2>Unique Students</h2><p>Each record has an anonymous Student_Key, so a student who visits five times, or visits three units, is counted once. <strong>Served by 2+ Units</strong> counts students with records in two or more units during the selected dates.</p></article>
+        <article class="card"><h2>Participation Rate</h2><p>Unique students reached ÷ students enrolled that semester (from the Enrollment upload). It appears when the selected dates fall inside one semester.</p></article>
+        <article class="card"><h2>Representation</h2><p>Compares each group's share of students served with its share of enrolled students. An index below 0.80 means the group is underrepresented in the selected unit(s). Choose a unit to check whether it reaches the population it is designed to serve.</p></article>
+        <article class="card"><h2>First-time vs Returning</h2><p>For each month, first-time students made their first ever visit to the unit that month. Returning students had visited before. Use it to see how demand moves across the academic calendar.</p></article>
+        <article class="card"><h2>Semesters</h2><p>Spring = Jan 1 – May 31, Summer = Jun 1 – Aug 15, Fall = Aug 16 – Dec 31. Change in the Unit chart compares the same dates one year earlier.</p></article>
+        <article class="card"><h2>Privacy</h2><p>No names, campus IDs, or emails are stored. Groups with fewer than 10 students are shown as &lt;10, and exports contain counts only.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <script src="src/load-pages.js"></script>
+  </div>
+</body>
+</html>
