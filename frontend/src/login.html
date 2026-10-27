@@ -1,0 +1,149 @@
+
+<section id="loginPage" class="login-screen">
+  <div class="login-card">
+    <div class="login-brand">
+      <span>UMBC</span><b>|</b> Dean of Students
+    </div>
+
+    <h1>Staff Sign In</h1>
+    <p>Sign in to access the portfolio impact dashboard.</p>
+
+  
+  <label>
+   UMBC Email
+    <input
+     id="loginEmail"
+     type="email"
+     placeholder="Enter your @umbc.edu email"
+      pattern="[A-Za-z0-9._%+-]+@umbc\.edu"
+      title="Please enter your UMBC email address."
+      autocomplete="username"
+      required
+    />
+  </label>
+
+
+    <label>
+      Password
+      <div class="password-wrapper">
+        <input
+          id="loginPassword"
+          type="password"
+          placeholder="Enter your password (8+ characters)"
+          minlength="8"
+          autocomplete="current-password"
+          required
+        />
+        <button
+          type="button"
+          class="toggle-password"
+          data-password="loginPassword"
+          aria-label="Show password"
+          aria-pressed="false"
+        >
+          👁
+        </button>
+      </div>
+    </label>
+
+
+
+    <button id="loginBtn" class="gold-btn login-btn">
+      Sign In
+    </button>
+
+    <div id="loginMessage" class="login-message"></div>
+
+    <div class="demo-note">
+      <strong>Demo accounts</strong>
+      (password <code>Retriever2026!</code>) — click an account, then enter the password:
+
+      <div class="demo-list">
+        <button type="button" class="demo-user"
+          data-email="staff@umbc.edu">
+          <b>Admin</b> staff@umbc.edu
+        </button>
+
+        <button type="button" class="demo-user"
+          data-email="essentials@umbc.edu">
+          <b>Contributor</b>
+          essentials@umbc.edu · Retriever Essentials
+        </button>
+
+        <button type="button" class="demo-user"
+          data-email="viewer@umbc.edu">
+          <b>Viewer</b> viewer@umbc.edu
+        </button>
+      </div>
+    </div>
+
+    <p class="request-link">
+      New staff member?
+      <button type="button" id="showRequestBtn" class="link-btn">
+        Request access
+      </button>
+    </p>
+
+    <div id="requestForm" class="request-form" hidden>
+      <h2>Request Access</h2>
+
+      <label>Full name
+        <input id="reqName" type="text" required />
+      </label>
+
+      <label>Position
+        <input id="reqTitle" type="text"
+          placeholder="e.g. Assistant Director" />
+      </label>
+      
+      <label>
+        UMBC Email
+          <input
+            id="reqEmail"
+            type="email"
+            placeholder="you@umbc.edu"
+            pattern="[A-Za-z0-9._%+-]+@umbc[.]edu"
+            title="Please use your @umbc.edu email address."
+            required
+            />
+      </label>
+      
+
+      <label>Unit
+        <select id="reqUnit"></select>
+      </label>
+
+      
+    <label>
+      Password
+      <div class="password-wrapper">
+        <input
+          id="reqPassword"
+          type="password"
+          placeholder="Create a password (at least 8 characters)"
+          minlength="8"
+          autocomplete="new-password"
+          required
+        />
+        <button
+          type="button"
+          class="toggle-password"
+          data-password="reqPassword"
+          aria-label="Show password"
+          aria-pressed="false"
+        >
+          👁
+        </button>
+      </div>
+    </label>
+
+
+      <button id="sendRequestBtn" type="button"
+        class="gold-btn login-btn">
+        Send Request
+      </button>
+
+      <div id="requestMessage" class="login-message"></div>
+    </div>
+  </div>
+</section>

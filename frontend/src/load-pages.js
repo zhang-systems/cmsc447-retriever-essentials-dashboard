@@ -13,10 +13,10 @@ async function loadPage(containerId, filePath) {
 async function startDashboard() {
   try {
     await Promise.all([
-      loadPage("loginContainer", "pages/login.html"),
-      loadPage("uploadContainer", "pages/upload.html"),
-      loadPage("usersContainer", "pages/user-roles.html")
-    ]);
+    loadPage("loginContainer", "src/login.html"),
+    loadPage("uploadContainer", "src/upload.html"),
+    loadPage("usersContainer", "src/user-roles.html")
+  ]);
 
     // Start the existing dashboard code only after
     // all three HTML sections have loaded.

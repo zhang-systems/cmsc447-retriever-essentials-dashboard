@@ -1,0 +1,100 @@
+
+<section id="usersPage" class="page">
+  <div class="page-title">
+    <h1>Manage Users</h1>
+    <p>Choose who can view the dashboard and who can upload data.</p>
+  </div>
+
+  <div class="role-guide">
+    <div>
+      <b>Viewer</b> — sees the dashboard and exports reports.
+    </div>
+    <div>
+      <b>Contributor</b> — also uploads and removes Service Records for
+      <u>one unit</u>.
+    </div>
+    <div>
+      <b>Admin</b> — everything, plus Student Attributes, Enrollment, and users.
+    </div>
+  </div>
+
+  <article id="pendingCard" class="card" hidden>
+    <h2>Access Requests</h2>
+
+    <div class="table-wrap">
+      <table class="user-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Unit</th>
+            <th>Give role</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="pendingBody"></tbody>
+      </table>
+    </div>
+  </article>
+
+  <article class="card">
+    <div class="card-heading">
+      <h2>Users</h2>
+      <button id="addUserToggle" type="button" class="gold-btn">
+        + Add User
+      </button>
+    </div>
+
+    <form id="addUserForm" class="add-user-form" hidden>
+      <label>Full name
+        <input id="newName" required />
+      </label>
+
+      <label>Position
+        <input id="newTitle" />
+      </label>
+
+      <label>UMBC email
+        <input id="newEmail" type="email"
+          placeholder="name@umbc.edu" required />
+      </label>
+
+      <label>Role
+        <select id="newRole" class="role-select"></select>
+      </label>
+
+      <label>Unit
+        <select id="newUnit" class="unit-select"></select>
+      </label>
+
+      <div class="btn-row">
+        <button type="submit" class="gold-btn">Add User</button>
+        <button type="button" id="addUserCancel" class="outline-btn">
+          Cancel
+        </button>
+      </div>
+    </form>
+
+    <div id="usersMessage" class="upload-result" hidden></div>
+
+    <div class="table-wrap">
+      <table class="user-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Unit</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </div>
+
+    <p class="hint">
+      Demo only: users are kept in server memory and reset when the server
+      restarts. New users sign in with the demo password.
+    </p>
+  </article>
+</section>
