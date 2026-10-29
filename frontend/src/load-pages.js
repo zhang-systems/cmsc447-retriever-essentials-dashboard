@@ -1,47 +1,50 @@
 
-async function loadPage(containerId, filePath) {
-  const response = await fetch(filePath);
 
-  if (!response.ok) {
-    throw new Error(`Could not load ${filePath}`);
-  }
+async function loadHTML(containerId, filePath) {
+    const container = document.getElementById(containerId);
 
-  const html = await response.text();
-  document.getElementById(containerId).innerHTML = html;
+    if (!container) {
+        throw new Error(`Container not found: ${containerId}`);
+    }
+
+    const response = await fetch(filePath);
+
+    if (!response.ok) {
+        throw new Error(`Could not load ${filePath}`);
+    }
+
+    container.innerHTML = await response.text();
 }
 
-async function startDashboard() {
-  try {
-    await Promise.all([
-    loadPage("loginContainer", "src/login.html"),
-    loadPage("uploadContainer", "src/upload.html"),
-    loadPage("usersContainer", "src/user-roles.html")
-  ]);
+function loadScript(filePath) {
+    return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
 
-    // Start the existing dashboard code only after
-    // all three HTML sections have loaded.
-    
-  const loginScript = document.createElement('script');
-  loginScript.src = 'src/login.js';
-  document.body.appendChild(loginScript);
+        script.src = filePath;
+        script.onload = resolve;
+        script.onerror = () => {
+            reject(new Error(`Could not load ${filePath}`));
+        };
 
-  loginScript.onload = () => {
-    const appScript = document.createElement('script');
-    appScript.src = 'src/app.js?v=5.5';
-    document.body.appendChild(appScript);
-  };
-
-  loginScript.onerror = () => {
-    console.error('Could not load src/login.js');
-    alert('Could not load the login script.');
-  };
-
-  } catch (error) {
-    console.error("Dashboard startup failed:", error);
-    document.body.innerHTML =
-      "<p>Could not load the dashboard pages. " +
-      "Please check the file paths and run the local server.</p>";
-  }
+        document.body.appendChild(script);
+    });
 }
 
-startDashboard();
+async function startApplication() {
+    try {
+        // Load all HTML sections before JavaScript.
+        await loadHTML("loginContainer", "src/login.html");
+        await loadHTML("uploadContainer", "src/upload.html");
+        await loadHTML("usersContainer", "src/user-roles.html");
+
+        // Load login handlers first.
+        await loadScript("src/login.js");
+
+        // Load the existing dashboard application.
+        await loadScript("src/app.js");
+    } catch (error) {
+        console.error("Application loading error:", error);
+    }
+}
+
+startApplication();

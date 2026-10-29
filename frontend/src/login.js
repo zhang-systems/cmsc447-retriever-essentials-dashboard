@@ -1,167 +1,182 @@
 
-/* =========================================
-   LOGIN: Show or hide passwords
-========================================= */
-
 function bindPasswordToggles() {
-  document.querySelectorAll('.toggle-password').forEach(button => {
-    button.addEventListener('click', () => {
-      const input = document.getElementById(button.dataset.password);
-      if (!input) return;
+    document.querySelectorAll(".toggle-password").forEach(button => {
+        button.addEventListener("click", () => {
+            const inputId = button.dataset.password;
+            const passwordInput = document.getElementById(inputId);
 
-      const showPassword = input.type === 'password';
-      input.type = showPassword ? 'text' : 'password';
+            if (!passwordInput) {
+                return;
+            }
 
-      button.textContent = showPassword ? '◉' : '⊘';
-      button.setAttribute(
-        'aria-label',
-        showPassword ? 'Hide password' : 'Show password'
-      );
-      button.setAttribute('aria-pressed', String(showPassword));
+            const showPassword = passwordInput.type === "password";
+
+            passwordInput.type = showPassword ? "text" : "password";
+            button.textContent = showPassword ? "Hide" : "Show";
+            button.setAttribute(
+                "aria-label",
+                showPassword ? "Hide password" : "Show password"
+            );
+        });
     });
-  });
 }
 
-/* =========================================
-   LOGIN: Sign in
-========================================= */
+function validUMBCEmail(email) {
+    return /^[A-Za-z0-9._%+-]+@umbc\.edu$/i.test(email.trim());
+}
 
 async function login() {
-  const emailInput = document.getElementById('loginEmail');
-  const passwordInput = document.getElementById('loginPassword');
-  const message = document.getElementById('loginMessage');
+    const emailInput = document.getElementById("loginEmail");
+    const passwordInput = document.getElementById("loginPassword");
 
-  message.textContent = '';
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
 
-  const email = emailInput.value.trim();
-  const password = passwordInput.value;
-
-  if (!/^[A-Za-z0-9._%+-]+@umbc\.edu$/i.test(email)) {
-    message.textContent = 'Please enter a valid @umbc.edu email address.';
-    emailInput.focus();
-    return;
-  }
-
-  if (password.length < 8) {
-    message.textContent = 'Your password must contain at least 8 characters.';
-    passwordInput.focus();
-    return;
-  }
-
-  try {
-    const response = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      cache: 'no-store',
-      body: JSON.stringify({ email, password })
-    });
-
-    const result = await response.json();
-
-    if (response.ok) {
-      applyRole(result.user);
-      setAuthenticated(true);
-      showPage('overview');
-    } else {
-      message.textContent =
-        result.message || 'Sign in failed. Check your email and password.';
+    if (!validUMBCEmail(email)) {
+        alert("Please enter a valid UMBC email address.");
+        emailInput.focus();
+        return;
     }
-  } catch (error) {
-    console.error('Login error:', error);
-    message.textContent = 'Could not connect to the server. Please try again.';
-  }
-}
 
-/* =========================================
-   LOGIN: Request access
-========================================= */
+    if (!password) {
+        alert("Please enter your password.");
+        passwordInput.focus();
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ email, password })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            alert(result.message || result.error || "Login failed.");
+            return;
+        }
+
+        if (typeof applyRole === "function") {
+            applyRole(result.user);
+        }
+
+        if (typeof setAuthenticated === "function") {
+            setAuthenticated(true);
+        }
+
+        if (typeof showPage === "function") {
+            showPage("overview");
+        }
+    } catch (error) {
+        console.error("Login error:", error);
+        alert("Could not connect to the server. Please try again.");
+    }
+}
 
 async function requestAccess() {
-  const name = document.getElementById('reqName').value.trim();
-  const title = document.getElementById('reqTitle').value.trim();
-  const email = document.getElementById('reqEmail').value.trim();
-  const password = document.getElementById('reqPassword').value;
-  const unit = document.getElementById('reqUnit').value;
-  const message = document.getElementById('requestMessage');
+    const name = document.getElementById("reqName").value.trim();
+    const title = document.getElementById("reqTitle").value.trim();
+    const emailInput = document.getElementById("reqEmail");
+    const email = emailInput.value.trim();
+    const unit = document.getElementById("reqUnit").value;
+    const password = document.getElementById("reqPassword").value;
 
-  message.className = 'login-message';
-  message.textContent = '';
-
-  if (!name) {
-    message.textContent = 'Please enter your full name.';
-    document.getElementById('reqName').focus();
-    return;
-  }
-
-  if (!/^[A-Za-z0-9._%+-]+@umbc\.edu$/i.test(email)) {
-    message.textContent = 'Please use your @umbc.edu email address.';
-    document.getElementById('reqEmail').focus();
-    return;
-  }
-
-  if (password.length < 8) {
-    message.textContent = 'Your password must contain at least 8 characters.';
-    document.getElementById('reqPassword').focus();
-    return;
-  }
-
-  try {
-    const response = await fetch('/api/request-access', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ name, title, email, unit, password })
-    });
-
-    const result = await response.json();
-
-    message.textContent =
-      result.message || 'Could not send the access request.';
-
-    if (response.ok && result.ok !== false) {
-      message.classList.add('ok');
-      document.getElementById('reqPassword').value = '';
+    if (!name || !unit || !password) {
+        alert("Please complete all required fields.");
+        return;
     }
-  } catch (error) {
-    console.error('Request access error:', error);
-    message.textContent = 'Could not connect to the server. Please try again.';
-  }
-}
 
-/* =========================================
-   LOGIN: Connect buttons
-========================================= */
+    if (!validUMBCEmail(email)) {
+        alert("Please enter a valid UMBC email address.");
+        emailInput.focus();
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/request-access", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                name,
+                title,
+                email,
+                unit,
+                password
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            alert(
+                result.message ||
+                result.error ||
+                "Could not submit your access request."
+            );
+            return;
+        }
+
+        alert(result.message || "Your access request was submitted.");
+
+        // requestForm is a <div>, not a <form>; clear its inputs explicitly.
+        document.getElementById("reqName").value = "";
+        document.getElementById("reqTitle").value = "";
+        document.getElementById("reqEmail").value = "";
+        document.getElementById("reqPassword").value = "";
+    } catch (error) {
+        console.error("Access request error:", error);
+        alert("Could not connect to the server. Please try again.");
+    }
+}
 
 function bindLoginEvents() {
-  const loginButton = document.getElementById('loginBtn');
-  const passwordInput = document.getElementById('loginPassword');
-  const requestButton = document.getElementById('showRequestBtn');
-  const sendRequestButton = document.getElementById('sendRequestBtn');
+    const loginButton = document.getElementById("loginBtn");
+    const passwordInput = document.getElementById("loginPassword");
+    const requestButton = document.getElementById("sendRequestBtn");
+    const requestForm = document.getElementById("requestForm");
 
-  loginButton?.addEventListener('click', login);
+    if (loginButton) {
+        loginButton.addEventListener("click", login);
+    }
 
-  passwordInput?.addEventListener('keydown', event => {
-    if (event.key === 'Enter') login();
-  });
+    if (passwordInput) {
+        passwordInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                login();
+            }
+        });
+    }
 
-  requestButton?.addEventListener('click', () => {
-    const form = document.getElementById('requestForm');
-    form.hidden = !form.hidden;
-  });
+    if (requestButton) {
+        requestButton.addEventListener("click", requestAccess);
+    }
 
-  sendRequestButton?.addEventListener('click', requestAccess);
+    if (requestForm) {
+        requestForm.addEventListener("submit", event => {
+            event.preventDefault();
+            requestAccess();
+        });
+    }
 
-  document.querySelectorAll('.demo-user').forEach(button => {
-    button.addEventListener('click', () => {
-      document.getElementById('loginEmail').value = button.dataset.email;
-      document.getElementById('loginPassword').value = 'Retriever2026!';
-      document.getElementById('loginPassword').focus();
-    });
-  });
+    const requestToggle = document.getElementById("showRequestBtn");
 
-  bindPasswordToggles();
+    if (requestToggle) {
+        requestToggle.addEventListener("click", () => {
+            const form = document.getElementById("requestForm");
+
+            if (form) {
+                form.hidden = !form.hidden;
+            }
+        });
+    }
+
+    bindPasswordToggles();
 }
 
-/* Run after login.html has been inserted into the page. */
 bindLoginEvents();

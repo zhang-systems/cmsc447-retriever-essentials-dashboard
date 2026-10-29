@@ -472,30 +472,34 @@ function representationRows() {
 
 function renderRepresentation() {
   if (!VIEW) return;
-  const missing = [!STUDENTS.size && 'Student Attributes', !VIEW.terms.some(t => ENROLL[t]) && 'Enrollment'].filter(Boolean);
+  const v = VIEW, dim = $('repDimension').value;
+  const label = DIMENSIONS.find(d => d[0] === dim)?.[1] || dim;
+  const hasDimensionEnrollment = v.terms.some(t => ENROLL[t]?.[dim] && Object.keys(ENROLL[t][dim]).length);
+  const missing = [!STUDENTS.size && 'Student Attributes', !hasDimensionEnrollment && 'Enrollment for this demographic dimension'].filter(Boolean);
   if (missing.length) {
-    $('repSubtitle').textContent = `${selLabel(VIEW.sel)} · share of students served compared with share enrolled`;
-    $('repTable').innerHTML = `<div class="empty">Upload ${missing.join(' and ')} to compare groups${missing.includes('Enrollment') && Object.keys(ENROLL).length ? ' (no enrollment for the selected semester)' : ''}.</div>`;
+    $('repSubtitle').textContent = `${selLabel(v.sel)} · ${label}`;
+    $('repTable').innerHTML = `<div class="empty">Upload ${missing.join(' and ')} to compare service users with enrolled students${missing.includes('Enrollment for this demographic dimension') && Object.keys(ENROLL).length ? ' for the selected semester and demographic dimension' : ''}.</div>`;
     return;
   }
-  const v = VIEW, { dim, rows, unmatched } = representationRows();
-  const label = DIMENSIONS.find(d => d[0] === dim)[1];
-  $('repSubtitle').textContent = `${selLabel(v.sel)} · ${label} · ${v.terms.length === 1 ? v.terms[0] : v.terms.length + ' semesters'} enrollment as the comparison`;
-  const max = Math.max(0.01, ...rows.map(r => Math.max(r.eShare, r.small ? 0 : r.sShare)));
-  const flag = r => r.small || r.idx == null ? '' : r.idx < 0.8 ? '<span class="flag under">▼ Under</span>' : r.idx > 1.25 ? '<span class="flag over">▲ Over</span>' : '<span class="flag even">● Even</span>';
-  $('repTable').innerHTML = `<table class="rep-table"><thead><tr><th>Group</th><th class="bars-col">Share</th><th class="num">Students served</th><th class="num">Participation rate</th><th class="num">Index</th><th></th></tr></thead><tbody>${
-    rows.map(r => `<tr title="${esc(r.g)}: ${r.small ? '<10' : fmt(r.s)} served (${r.small ? 'suppressed' : pct(r.sShare)}) vs ${pct(r.eShare)} of enrolled">
-      <td>${esc(r.g)}</td>
-      <td class="bars-col"><div class="pair-bars">
-        <div class="pb"><span class="pb-fill sw-b" style="width:${(r.eShare / max) * 100}%"></span><span class="pb-val">${pct(r.eShare)}</span></div>
-        <div class="pb"><span class="pb-fill sw-a" style="width:${r.small ? 0 : (r.sShare / max) * 100}%;${r.small ? "min-width:0" : ""}"></span><span class="pb-val">${r.small ? '—' : pct(r.sShare)}</span></div>
-      </div></td>
-      <td class="num">${r.small ? (isSmall(r.s) ? '<10*' : 'hidden*') : fmt(r.s)}</td>
-      <td class="num">${r.small ? '—' : r.rate == null ? '—' : pct(r.rate)}</td>
-      <td class="num">${r.small || r.idx == null ? '—' : r.idx.toFixed(2)}</td>
-      <td>${flag(r)}</td></tr>`).join('')
-  }</tbody></table>${rows.some(r => r.small) ? '<p class="chart-note">* Hidden to protect privacy: groups under 10 students, plus the next smallest group so the hidden number can\'t be worked out from the total.</p>' : ''}${unmatched ? `<p class="chart-note">${safeCount(unmatched)} students had no matching attribute record and are left out of the shares.</p>` : ''}
-  ${v.singleTerm ? '' : '<p class="chart-note">Participation rate appears when the dates fall inside one semester.</p>'}`;
+
+  const { rows, unmatched } = representationRows();
+  $('repSubtitle').textContent = `${selLabel(v.sel)} · ${label} · ${v.terms.length === 1 ? v.terms[0] : v.terms.length + ' semesters'} in selected date range`;
+  if (!rows.length) {
+    $('repTable').innerHTML = '<div class="empty">No demographic groups match the selected filters.</div>';
+    return;
+  }
+
+  // Each bar uses a fixed 0–100% scale so the two percentages are directly comparable.
+  $('repTable').innerHTML = `<div class="rep-visual">${rows.map(r => {
+    const gap = (r.sShare - r.eShare) * 100;
+    const gapText = r.small ? 'Gap unavailable' : `${gap > 0 ? '+' : ''}${gap.toFixed(1)} percentage points`;
+    return `<section class="rep-group" aria-label="${esc(r.g)} demographic comparison">
+      <div class="rep-group-heading"><strong>${esc(r.g)}</strong><span class="rep-gap ${r.small ? 'muted' : gap > 0.05 ? 'positive' : gap < -0.05 ? 'negative' : ''}">${gapText}</span></div>
+      <div class="rep-measure"><span class="rep-measure-label">Service users</span><div class="rep-track"><span class="rep-track-fill served-fill" style="width:${r.small ? 0 : Math.max(0, Math.min(100, r.sShare * 100))}%"></span></div><strong class="rep-percent">${r.small ? '—' : pct(r.sShare)}</strong></div>
+      <div class="rep-measure"><span class="rep-measure-label">Enrollment</span><div class="rep-track"><span class="rep-track-fill enrolled-fill" style="width:${Math.max(0, Math.min(100, r.eShare * 100))}%"></span></div><strong class="rep-percent">${pct(r.eShare)}</strong></div>
+      <div class="rep-group-footer">Students served: <strong>${r.small ? (isSmall(r.s) ? '&lt;10*' : 'hidden*') : fmt(r.s)}</strong></div>
+    </section>`;
+  }).join('')}</div>${rows.some(r => r.small) ? '<p class="chart-note">* Groups with fewer than 10 students are hidden, along with an additional group when needed to protect privacy.</p>' : ''}${unmatched ? `<p class="chart-note">${safeCount(unmatched)} service users had no matching attribute record and are excluded from the service-user percentages.</p>` : ''}<p class="chart-note">The gap is the service-user share minus the enrollment share. A positive gap means the group makes up a larger share of service users than of enrolled students; it does not explain why.</p>${v.singleTerm ? '' : '<p class="chart-note">Enrollment shares combine the semesters touched by the selected date range. Service-user shares count each student once in that date range.</p>'}`;
 }
 
 // ------------------------------------------------------------------ pages
