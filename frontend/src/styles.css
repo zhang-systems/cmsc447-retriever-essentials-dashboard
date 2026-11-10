@@ -109,7 +109,7 @@ body[data-role="Viewer"] [data-editor-only],body:not([data-role="Admin"]) [data-
 .request-link{font-size:13px;color:var(--muted);margin:14px 0 0}.request-form{border-top:1px solid var(--border);margin-top:14px;padding-top:6px}.request-form h2{font-size:18px;margin:10px 0 0}
 .login-card select{width:100%;height:42px;border:1px solid #cfd3d8;border-radius:7px;padding:0 9px;margin-top:7px;background:#fff}
 .login-message.ok{color:#1f7a3d}
-.role-note{background:#f2f6fd;border:1px solid #b9cdee;border-radius:8px;padding:10px 14px;font-size:13px;margin:0 0 12px}.role-note:empty{display:none}
+.role-note{max-width:900px;box-sizing:border-box;background:#f2f6fd;border:1px solid #b9cdee;border-radius:8px;padding:10px 14px;font-size:13px;margin:0 0 12px}.role-note:empty{display:none}
 .role-guide{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.role-guide div{background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px}
 .user-table select{height:32px;border:1px solid #cfd3d8;border-radius:6px;padding:0 6px;background:#fff;max-width:210px}
 .user-table td small{display:block;color:var(--muted)}.user-actions{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.user-actions .gold-btn,.user-actions .outline-btn{height:32px;padding:0 12px}

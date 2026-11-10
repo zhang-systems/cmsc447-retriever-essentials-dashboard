@@ -664,9 +664,9 @@ const niceMonth = iso => `${MONTH_NAMES[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)
 function renderDataStatus() {
   const terms = Object.keys(ENROLL);
   const items = [
-    ['Service Records', RECORDS.length ? `${fmt(RECORDS.length)} records` : '', RECORDS.length ? `${niceMonth(MIN_DATE)} – ${niceMonth(MAX_DATE)}` : 'From each unit'],
-    ['Student Attributes', STUDENTS.size ? `${fmt(STUDENTS.size)} students` : '', 'From Institutional Research'],
-    ['Enrollment', terms.length ? `${terms.length} semesters` : '', terms.length ? `${terms.length > 1 ? 'Through ' : ''}${terms.sort((a, b) => termBounds(a)[0] < termBounds(b)[0] ? -1 : 1).slice(-1)[0]}` : 'From Institutional Research'],
+    ['Service Records', RECORDS.length ? `${fmt(RECORDS.length)} records` : '', RECORDS.length ? `${niceMonth(MIN_DATE)} – ${niceMonth(MAX_DATE)}` : ''],
+    ['Students', STUDENTS.size ? `${fmt(STUDENTS.size)} students` : '', ''],
+    ['Enrollment', terms.length ? `${terms.length} semesters` : '', ''],
   ];
   const loaded = items.filter(i => i[1]).length;
   $('dataStatus').innerHTML = items.map(([name, val, sub]) => `<div class="status-card ${val ? 'on' : 'off'}">
@@ -674,7 +674,7 @@ function renderDataStatus() {
       <strong>${val ? esc(val) : 'Not loaded'}</strong><small>${esc(sub)}</small></div>`).join('');
   const missing = items.filter(i => !i[1]).map(i => i[0]);
   $('readyBadge').className = `ready-badge ${loaded === 3 ? 'ok' : loaded ? 'part' : 'none'}`;
-  $('readyBadge').textContent = loaded === 3 ? '✓ Ready — all 3 files loaded' : loaded ? `${loaded} of 3 loaded — ${missing.join(', ')} missing` : 'No data loaded yet';
+  $('readyBadge').textContent = loaded === 3 ? '✓ All files loaded' : loaded ? `Missing: ${missing.join(', ')}` : 'No data yet';
   $('sampleInline').hidden = loaded > 0;
 }
 
@@ -791,8 +791,8 @@ function applyRole(user) {
   ME = user || null;
   document.body.dataset.role = ME?.role || '';
   $('userChip').innerHTML = ME ? `${esc(ME.name)} · <b>${esc(ME.role)}</b>${ME.role === 'Contributor' ? ` · ${esc(ME.unit)}` : ''}` : '';
-  $('roleNote').innerHTML = !ME ? '' : ME.role === 'Admin' ? '<b>Admin:</b> you can upload all three file types.'
-    : ME.role === 'Contributor' ? `<b>Contributor — ${esc(ME.unit)}:</b> you can upload Service Records for your unit only. Student Attributes and Enrollment are uploaded by an Admin.` : '';
+  $('roleNote').innerHTML = !ME ? '' : ME.role === 'Admin' ? ''
+    : ME.role === 'Contributor' ? `You can upload records for ${esc(ME.unit)} only.` : '';
   renderHistory();
   if (document.querySelector('#usersPage.active-page, #uploadPage.active-page')) showPage(document.querySelector('.active-page').id.replace('Page', ''));
 }
