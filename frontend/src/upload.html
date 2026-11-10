@@ -2,21 +2,18 @@
 <section id="uploadPage" class="page">
   <div class="page-title">
     <h1>Upload Data</h1>
-    <p>Load the three data files the dashboard needs. Data is saved in this browser.</p>
+    <p>Upload CSV files to update the dashboard.</p>
   </div>
 
   <p id="roleNote" class="role-note"></p>
 
-  <p class="privacy-note">
-    <strong>Privacy:</strong> never upload names, campus IDs, or emails.
-    Files with those columns are rejected. Use the anonymous Student_Key.
-  </p>
+  <p class="privacy-note">Do not upload names, campus IDs, or emails.</p>
 
   <article class="card upload-panel">
     <div class="card-heading">
-      <h2>Data Loaded</h2>
+      <h2>Current Data</h2>
       <span id="readyBadge" class="ready-badge none">
-        No data loaded yet
+        No data yet
       </span>
     </div>
     <div id="dataStatus" class="status-grid"></div>
@@ -31,11 +28,7 @@
       <div class="drop-icon">⤒</div>
 
       <div class="drop-title">
-        Drop a CSV file here, or <u>click to browse</u>
-      </div>
-
-      <div class="drop-sub">
-        We detect the file type from its columns — no need to pick it first.
+        Drop a CSV file here, or <u>click to choose one</u>
       </div>
 
       <div id="sampleInline" class="drop-sample" data-admin-only>
@@ -51,7 +44,7 @@
     <div id="uploadResult" class="upload-result" hidden></div>
 
     <details class="format-help">
-      <summary>File format help and templates</summary>
+      <summary>Download a template</summary>
 
       <table class="format-table">
         <thead>
@@ -116,22 +109,14 @@
   </article>
 
   <div class="danger-row" data-admin-only>
-    <span>Need a fresh start?</span>
-    <button type="button" class="link-btn sample-btn">
-      Replace with sample data
-    </button>
+    <button type="button" class="link-btn sample-btn">Load sample data</button>
     <span class="sep">·</span>
     <button id="clearDataBtn" type="button"
-      class="link-btn danger-link">Clear all data</button>
-    <span class="muted-note">(you'll be asked to confirm)</span>
+      class="link-btn danger-link">Delete all data</button>
   </div>
 
   <div class="danger-row" data-contributor-only>
-    <span>Uploaded something wrong?</span>
     <button id="clearUnitBtn" type="button"
-      class="link-btn danger-link">
-      Remove all records for my unit
-    </button>
-    <span class="muted-note">(you'll be asked to confirm)</span>
+      class="link-btn danger-link">Delete my unit’s records</button>
   </div>
 </section>
