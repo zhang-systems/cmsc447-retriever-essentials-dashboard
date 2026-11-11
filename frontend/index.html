@@ -78,12 +78,34 @@
         </article>
       </section>
 
+
       <section class="card wide-card">
         <div class="card-heading">
-          <div><h2>Reach by Semester</h2><p class="card-subtitle" id="termTrendSubtitle">Unique students each semester and share of enrolled students reached</p></div>
+          <div>
+            <h2>Reach by Semester</h2>
+            <p class="card-subtitle" id="termTrendSubtitle">
+              Unique students each semester and share of enrolled students reached
+            </p>
+          </div>
+
+          <div class="inline-control">
+            <label for="termChartRange">Time Range</label>
+            <select id="termChartRange">
+              <option value="m1">Last 1 month</option>
+              <option value="m3">Last 3 months</option>
+              <option value="m6">Last 6 months</option>
+              <option value="m12">Last 12 months</option>
+              <option value="1">Latest calendar year</option>
+              <option value="2" selected>Last 2 calendar years</option>
+              <option value="3">Last 3 calendar years</option>
+              <option value="all">All time</option>
+            </select>
+          </div>
         </div>
+
         <div id="termChart" class="col-chart"></div>
       </section>
+
 
       <section class="card wide-card">
         <div class="card-heading">
