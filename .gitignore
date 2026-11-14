@@ -6,3 +6,8 @@ venv/
 .DS_Store
 salt.txt
 *.salt
+
+# SQLite database files
+*.db
+*.sqlite
+*.sqlite3
