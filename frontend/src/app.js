@@ -7,6 +7,7 @@
    "Load Sample Data" loads the synthetic files in data/sample/.                                   */
 
 const $ = id => document.getElementById(id);
+const MAX_UPLOAD_MB = 500, MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;   // largest CSV accepted on Upload Data
 const SUPPRESS = 10;                       // groups under this size are shown as "<10"
 const STORE_HISTORY = 'dosUploadHistory';  // upload log (localStorage, small)
 const DB_NAME = 'dosDashboard', DB_STORE = 'data';
@@ -388,137 +389,19 @@ function renderOverlap() {
 
 function renderTermChart() {
   const v = VIEW;
-  const range = $('termChartRange').value || '2';
-
-  let visibleTerms = [];
-
-  // Monthly filters: include semesters overlapping the selected period.
-  if (range.startsWith('m')) {
-    const months = Number(range.substring(1));
-
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-
-    const cutoff = new Date(today);
-    const originalDay = cutoff.getDate();
-
-    cutoff.setDate(1);
-    cutoff.setMonth(cutoff.getMonth() - months);
-
-    const lastDay = new Date(
-      cutoff.getFullYear(),
-      cutoff.getMonth() + 1,
-      0
-    ).getDate();
-
-    cutoff.setDate(Math.min(originalDay, lastDay));
-    cutoff.setHours(0, 0, 0, 0);
-
-    visibleTerms = TERMS.filter(t => {
-      const termStart = new Date(t.start + 'T00:00:00');
-      const termEnd = new Date(t.end + 'T23:59:59');
-
-      return termEnd >= cutoff && termStart <= today;
-    });
-
-  } else {
-    // Calendar-year filters
-    const years = TERMS.map(t => {
-      const match = t.name.match(/\d{4}/);
-      return match ? Number(match[0]) : null;
-    }).filter(year => year !== null);
-
-    const latestYear = Math.max(...years);
-
-    visibleTerms = TERMS.filter(t => {
-      const match = t.name.match(/\d{4}/);
-      if (!match) return false;
-
-      const year = Number(match[0]);
-
-      if (range === 'all') return true;
-
-      const numberOfYears = Number(range);
-      const firstYear = latestYear - numberOfYears + 1;
-
-      return year >= firstYear && year <= latestYear;
-    });
-  }
-
-  // Sort semesters chronologically
-  visibleTerms.sort((a, b) => a.start.localeCompare(b.start));
-
-  // Count unique students in each semester
-  const by = new Map(
-    visibleTerms.map(t => [t.name, new Set()])
-  );
-
-  for (const r of RECORDS) {
-    if (unitMatch(r.u, v.sel) && by.has(r.term)) {
-      by.get(r.term).add(r.k);
-    }
-  }
-
-  const max = Math.max(
-    1,
-    ...[...by.values()].map(s => s.size)
-  );
-
-  // Time-range description
-  const rangeLabels = {
-    m1: 'Last 1 month',
-    m3: 'Last 3 months',
-    m6: 'Last 6 months',
-    m12: 'Last 12 months',
-    1: 'Latest calendar year',
-    2: 'Last 2 calendar years',
-    3: 'Last 3 calendar years',
-    all: 'All available years'
-  };
-
-  $('termTrendSubtitle').textContent =
-    `${selLabel(v.sel)} · ${rangeLabels[range]} · Unique students reached · Click a semester to select it`;
-
-  if (!visibleTerms.length) {
-    $('termChart').innerHTML =
-      '<div class="empty">No semester data is available for this time range.</div>';
-    return;
-  }
-
-  // Draw semester bars
-  $('termChart').innerHTML = visibleTerms.map(t => {
-    const n = by.get(t.name).size;
-    const enr = ENROLL[t.name]?.All?.['All Students'];
-
+  const by = new Map(TERMS.map(t => [t.name, new Set()]));
+  for (const r of RECORDS) if (unitMatch(r.u, v.sel)) by.get(r.term)?.add(r.k);
+  const max = Math.max(1, ...[...by.values()].map(s => s.size));
+  $('termTrendSubtitle').textContent = `${selLabel(v.sel)} · unique students each semester and share of enrolled students reached · * = to date · click a semester to select it`;
+  $('termChart').innerHTML = TERMS.map(t => {
+    const n = by.get(t.name).size, enr = ENROLL[t.name]?.All?.['All Students'];
     const active = v.singleTerm === t.name ? ' active' : '';
-
-    // Include the selected department/unit in the hover tooltip
-    const departmentName = selLabel(v.sel);
-
-    const tooltip =
-      `${departmentName} | ${t.name} | ${safeCount(n)} unique students`;
-
-    return `
-      <button class="col${active}"
-        data-term="${esc(t.name)}"
-        title="${esc(tooltip)}">
-
-        <span class="col-value">${safeCount(n)}</span>
-
-        <span class="col-bar"
-          style="height:${(n / max) * 170}px">
-        </span>
-
-        <span class="col-label">
-          ${esc(t.name.replace('Spring', 'Spr').replace('Summer', 'Sum'))}
-        </span>
-
-        <span class="col-sub">
-          ${enr && !isSmall(n) ? pct(n / enr, 0) + ' reached' : ''}
-        </span>
-
-      </button>
-    `;
+    const toDate = t.end >= MAX_DATE ? ' (to date)' : '';
+    return `<button class="col${active}" data-term="${esc(t.name)}" title="${esc(t.name + toDate)}: ${safeCount(n)} unique students${enr && !isSmall(n) ? `, ${pct(n / enr)} of ${fmt(enr)} enrolled` : ''}">
+      <span class="col-value">${safeCount(n)}</span>
+      <span class="col-bar" style="height:${(n / max) * 170}px"></span>
+      <span class="col-label">${esc(t.name.replace('Spring', 'Spr').replace('Summer', 'Sum'))}${toDate ? '*' : ''}</span>
+      <span class="col-sub">${enr && !isSmall(n) ? pct(n / enr, 0) + ' reached' : ''}</span></button>`;
   }).join('');
 }
 
@@ -708,6 +591,10 @@ async function handleFile(f) {
   PENDING = null;
   if (!f) return;
   if (!/\.csv$/i.test(f.name)) { showResult('bad', `<strong>Not a CSV file.</strong> Please choose a .csv file.`); return; }
+  if (f.size > MAX_UPLOAD_BYTES) {
+    showResult('bad', `<strong>File too large.</strong> This file is ${(f.size / 1048576).toFixed(1)} MB. The limit is ${MAX_UPLOAD_MB} MB. Split it into smaller files. Nothing was added.`);
+    logUpload('Unknown', f.name, 0, 'Rejected - file too large'); $('csvFile').value = ''; return;
+  }
   const { headers, rows } = parseCSV(await f.text());
   const lower = headers.map(h => h.toLowerCase().replace(/_/g, ' ').trim());
   const pii = headers.filter((h, i) => PII_HEADERS.includes(lower[i]));
@@ -853,7 +740,6 @@ function bindEvents() {
   ['startDate', 'endDate'].forEach(id => $(id).addEventListener('change', () => ($('termFilter').value = 'custom')));
   $('unitFilter').onchange = e => { if (UNIT_AREA[e.target.value]) $('monthlyUnit').value = e.target.value; applyFilters(); };
   $('monthlyUnit').onchange = renderMonthly;
-  $('termChartRange').onchange = renderTermChart;
   $('repDimension').onchange = renderRepresentation;
   $('programToggle').onclick = () => selectUnit('');
   document.querySelectorAll('[data-page]').forEach(b => (b.onclick = () => showPage(b.dataset.page)));

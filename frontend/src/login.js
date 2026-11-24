@@ -25,6 +25,8 @@ function validUMBCEmail(email) {
     return /^[A-Za-z0-9._%+-]+@umbc\.edu$/i.test(email.trim());
 }
 
+const MAX_PASSWORD_LENGTH = 30;
+
 async function login() {
     const emailInput = document.getElementById("loginEmail");
     const passwordInput = document.getElementById("loginPassword");
@@ -40,6 +42,12 @@ async function login() {
 
     if (!password) {
         alert("Please enter your password.");
+        passwordInput.focus();
+        return;
+    }
+
+    if (password.length > MAX_PASSWORD_LENGTH) {
+        alert(`Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`);
         passwordInput.focus();
         return;
     }
@@ -93,6 +101,12 @@ async function requestAccess() {
     if (!validUMBCEmail(email)) {
         alert("Please enter a valid UMBC email address.");
         emailInput.focus();
+        return;
+    }
+
+    if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
+        alert(`Password must be 8 to ${MAX_PASSWORD_LENGTH} characters.`);
+        document.getElementById("reqPassword").focus();
         return;
     }
 

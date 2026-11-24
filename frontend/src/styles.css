@@ -81,6 +81,7 @@ button.col{cursor:pointer}button.col:hover{background:#fff8d8}
 .drop-zone:hover,.drop-zone:focus-visible,.drop-zone.drag{border-color:var(--gold-dark);background:#fffbea;outline:none}
 .drop-icon{font-size:30px;line-height:1;margin-bottom:8px}
 .drop-title{font-size:17px;font-weight:800}.drop-title u{text-decoration-color:var(--gold);text-decoration-thickness:3px}
+.drop-hint{margin-top:6px;font-size:13px;color:var(--muted)}
 .drop-sub{color:var(--muted);font-size:13px;margin-top:6px}
 .drop-sample{margin-top:14px;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;justify-content:center}.drop-sample[hidden]{display:none}
 .upload-result{margin-top:14px;border-radius:9px;padding:12px 14px;border:1px solid;font-size:14px}
