@@ -4,15 +4,17 @@ Sprint 2 adds role-based access:
   Admin        can upload every file type, load sample data, clear data, and manage users
   Contributor  can upload and remove Service Records for their own unit only
   Viewer       can only look at the dashboard and export reports
-Users are demo accounts kept in memory. They reset when the server restarts.
+Sprint 3: users are saved in a SQLite database (dashboard.db), so they stay after a restart.
+Passwords are stored as salted PBKDF2 hashes, not plain text.
 """
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
-import json, os, re, secrets, threading
+import json, os, re, secrets, threading, sqlite3, hashlib, hmac
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend"
+DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).resolve().parent / "dashboard.db"))
 os.chdir(ROOT)
 
 DEMO_PASSWORD = "Retriever2026!"
@@ -20,9 +22,19 @@ ROLES = ("Admin", "Contributor", "Viewer")
 UNITS = ("Retriever Essentials", "Retriever CARE", "Off-Campus Student Services",
          "Mosaic Center", "Pride Center", "Graduate Student Life", "Student Organizations")
 EMAIL_RE = re.compile(r"^[^@\s]+@umbc\.edu$")
+MIN_PASSWORD, MAX_PASSWORD = 8, 30
+
+def hash_password(pw, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 100_000).hex()
+    return f"{salt}${digest}"
+
+def check_password(pw, stored):
+    salt = stored.split("$", 1)[0]
+    return hmac.compare_digest(hash_password(pw, salt), stored)
 
 def _user(name, title, role, unit, status="Active", password=DEMO_PASSWORD):
-    return {"name": name, "title": title, "role": role, "unit": unit, "status": status, "password": password}
+    return {"name": name, "title": title, "role": role, "unit": unit, "status": status, "password": hash_password(password)}
 
 # Demo accounts (fictional people). All use the demo password.
 USERS = {
@@ -31,8 +43,37 @@ USERS = {
     "care@umbc.edu":       _user("Demo Case Manager", "Case Manager", "Contributor", "Retriever CARE"),
     "viewer@umbc.edu":     _user("Demo Viewer", "Director", "Viewer", "All units"),
 }
-SESSIONS = {}          # session id -> email
+SESSIONS = {}          # session id -> email (sign in again after a restart)
 LOCK = threading.Lock()
+FIELDS = ("name", "title", "role", "unit", "status", "password")
+
+
+def db():
+    return sqlite3.connect(DB_PATH)
+
+def save_user(email):
+    u = USERS[email]
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO users (email, name, title, role, unit, status, password) VALUES (?,?,?,?,?,?,?)",
+                    (email, *[u[f] for f in FIELDS]))
+
+def delete_user(email):
+    with db() as con:
+        con.execute("DELETE FROM users WHERE email = ?", (email,))
+
+def init_db():
+    """Create the users table. Add the demo accounts the first time. Then load all users."""
+    with db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS users (
+            email TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, role TEXT NOT NULL,
+            unit TEXT NOT NULL, status TEXT NOT NULL, password TEXT NOT NULL)""")
+        empty = con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+    if empty:
+        for email in USERS: save_user(email)
+    with db() as con:
+        rows = con.execute("SELECT email, name, title, role, unit, status, password FROM users").fetchall()
+    USERS.clear()
+    for r in rows: USERS[r[0]] = dict(zip(FIELDS, r[1:]))
 
 
 def public(email):
@@ -102,7 +143,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/login":
             email = str(data.get("email", "")).strip().lower()
             u = USERS.get(email)
-            if not u or data.get("password") != u["password"]:
+            pw = str(data.get("password", ""))
+            if len(pw) > MAX_PASSWORD:
+                return self._json(400, {"ok": False, "message": f"Password must be {MAX_PASSWORD} characters or fewer."})
+            if not u or not check_password(pw, u["password"]):
                 return self._json(401, {"ok": False, "message": "Invalid email or password."})
             if u["status"] != "Active":
                 return self._json(403, {"ok": False, "message": "Your access request is waiting for Admin approval."})
@@ -120,10 +164,12 @@ class Handler(SimpleHTTPRequestHandler):
             if not EMAIL_RE.match(email): return self._json(400, {"ok": False, "message": "Use your @umbc.edu email."})
             if not name: return self._json(400, {"ok": False, "message": "Enter your name."})
             if unit not in UNITS: return self._json(400, {"ok": False, "message": "Choose your unit."})
-            if len(pw) < 8: return self._json(400, {"ok": False, "message": "Password must be at least 8 characters."})
+            if not MIN_PASSWORD <= len(pw) <= MAX_PASSWORD:
+                return self._json(400, {"ok": False, "message": f"Password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters."})
             with LOCK:
                 if email in USERS: return self._json(409, {"ok": False, "message": "This email already has an account or a request."})
                 USERS[email] = _user(name, str(data.get("title", "")).strip(), "Viewer", unit, status="Pending", password=pw)
+                save_user(email)
             return self._json(200, {"ok": True, "message": "Request sent. An Admin will approve it."})
 
         # Everything below needs a signed-in user.
@@ -151,6 +197,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if role == "Contributor" and unit not in UNITS: return self._json(400, {"ok": False, "message": "A Contributor needs one unit."})
                 USERS[target] = _user(data["name"].strip(), str(data.get("title", "")).strip(), role,
                                       unit if role == "Contributor" else "All units")
+                save_user(target)
                 return self._json(200, {"ok": True, "message": f"Added {target}. Demo password: {DEMO_PASSWORD}"})
             if target not in USERS: return self._json(404, {"ok": False, "message": "User not found."})
             if target == email: return self._json(400, {"ok": False, "message": "You cannot change or delete your own account here."})
@@ -158,9 +205,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if role not in ROLES: return self._json(400, {"ok": False, "message": "Choose a role."})
                 if role == "Contributor" and unit not in UNITS: return self._json(400, {"ok": False, "message": "A Contributor needs one unit."})
                 u = USERS[target]; u["role"] = role; u["unit"] = unit if role == "Contributor" else "All units"; u["status"] = "Active"
+                save_user(target)
                 return self._json(200, {"ok": True, "message": f"Updated {target}."})
             if path == "/api/users/delete":
-                del USERS[target]
+                del USERS[target]; delete_user(target)
                 for sid in [s for s, e in SESSIONS.items() if e == target]: SESSIONS.pop(sid)
                 return self._json(200, {"ok": True, "message": f"Removed {target}."})
         return self._json(404, {"ok": False})
@@ -175,10 +223,12 @@ def get_port():
 
 if __name__ == "__main__":
     port = get_port()
+    init_db()
     print("=" * 58)
     print("Dean of Students Impact Dashboard server is running")
     print(f"Local URL: http://127.0.0.1:{port}")
     print(f"Demo password for all accounts: {DEMO_PASSWORD}")
+    print(f"User database: {DB_PATH}")
     for e, u in USERS.items(): print(f"  {u['role']:<12} {e}  ({u['unit']})")
     print("Press Ctrl+C to stop the server.")
     print("=" * 58)
