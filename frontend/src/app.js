@@ -499,9 +499,10 @@ function renderRepresentation() {
 // ------------------------------------------------------------------ pages
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active-page'));
-  if ((name === 'users' && ME?.role !== 'Admin') || (name === 'upload' && ME?.role === 'Viewer')) name = 'overview';
+  // Everyone sees every page. Buttons a role cannot use are hidden or locked; the server checks every change.
   $(name + 'Page').classList.add('active-page');
   if (name === 'users') loadUsers();
+  if (name === 'history' && ME) loadShared(false);
   document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === name));
   if (innerWidth < 720) $('sidebar').classList.remove('open');
 }
@@ -611,7 +612,7 @@ async function handleFile(f) {
   let lines = [], errors, ok;
   if (type === 'records') {
     const r = importRecords(rows, true); errors = r.errors; ok = r.added;
-    lines = [`<b>${fmt(r.added)}</b> new`, `<b>${fmt(r.dup)}</b> duplicates skipped`, `<b>${fmt(r.errors.length)}</b> invalid`];
+    lines = [`Department: <b>${esc(units.join(', ') || 'none')}</b>${ME?.role === 'Contributor' ? ' ✓ matches your account' : ''}`, `<b>${fmt(r.added)}</b> new`, `<b>${fmt(r.dup)}</b> duplicates skipped`, `<b>${fmt(r.errors.length)}</b> invalid`];
   } else if (type === 'students') {
     const r = importStudents(rows, true); errors = r.errors; ok = r.added + r.updated;
     lines = [`<b>${fmt(r.added)}</b> new`, `<b>${fmt(r.updated)}</b> updated`, `<b>${fmt(r.errors.length)}</b> invalid`];
@@ -676,9 +677,11 @@ function renderDataStatus() {
   $('sampleInline').hidden = loaded > 0;
 }
 
+/** The server stores UTC time; show it in the viewer's own time zone. */
+function localTime(s) { const d = new Date(s); return /T.*[+-]\d\d:\d\d$|Z$/.test(s) && !isNaN(d) ? d.toLocaleString() : s; }
 function renderHistory() {
   const h = HISTORY;
-  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td>${esc(x.by || '—')}</td><td>${ME?.role === 'Admin' ? `<button class="delete-history-btn" type="button" data-history-id="${x.id}">Delete</button>` : ''}</td></tr>`).join('')
+  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(localTime(x.date))}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td>${esc(x.by || '—')}</td><td>${ME?.role === 'Admin' ? `<button class="delete-history-btn" type="button" data-history-id="${x.id}">Delete</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">No uploads yet.</td></tr>';
   document.querySelectorAll('.delete-history-btn').forEach(btn => (btn.onclick = () => deleteHistoryEntry(Number(btn.dataset.historyId))));
 }
@@ -792,7 +795,9 @@ function applyRole(user) {
   document.body.dataset.role = ME?.role || '';
   $('userChip').innerHTML = ME ? `${esc(ME.name)} · <b>${esc(ME.role)}</b>${ME.role === 'Contributor' ? ` · ${esc(ME.unit)}` : ''}` : '';
   $('roleNote').innerHTML = !ME ? '' : ME.role === 'Admin' ? ''
-    : ME.role === 'Contributor' ? `You can upload records for ${esc(ME.unit)} only.` : '';
+    : ME.role === 'Contributor' ? `You can upload records for ${esc(ME.unit)} only.` : 'View only: you can see the current data and history, but you cannot upload or delete.';
+  $('dropZone').classList.toggle('locked', ME?.role === 'Viewer'); $('csvFile').disabled = ME?.role === 'Viewer';
+  if ($('usersSubtitle')) $('usersSubtitle').textContent = ME?.role === 'Admin' ? 'Choose who can view the dashboard and who can upload data.' : 'Everyone with access and their role. Only an Admin can change this list.';
   if (ME) loadShared(); else { HISTORY = []; renderHistory(); }
   if (document.querySelector('#usersPage.active-page, #uploadPage.active-page')) showPage(document.querySelector('.active-page').id.replace('Page', ''));
 }
@@ -811,16 +816,17 @@ async function loadUsers() {
   USER_META = { roles: j.roles, units: j.units };
   $('newRole').innerHTML = opts(j.roles, 'Viewer'); $('newUnit').innerHTML = opts(['All units', ...j.units], 'All units');
   const unitCell = u => `<select class="unit-select" data-field="unit" data-want="${esc(u.unit)}">${opts(['All units', ...j.units], u.unit)}</select>`;
-  const pending = j.users.filter(u => u.status === 'Pending'), active = j.users.filter(u => u.status !== 'Pending');
+  const admin = ME?.role === 'Admin';
+  const pending = admin ? j.users.filter(u => u.status === 'Pending') : [], active = j.users.filter(u => u.status !== 'Pending');
   $('pendingCard').hidden = !pending.length;
   $('pendingBody').innerHTML = pending.map(u => `<tr data-email="${esc(u.email)}"><td><b>${esc(u.name)}</b><small>${esc(u.title)}</small></td><td>${esc(u.email)}</td><td>${unitCell(u)}</td>
     <td><select class="role-select" data-field="role">${opts(j.roles, 'Viewer')}</select></td>
     <td><div class="user-actions"><button type="button" class="gold-btn" data-act="update">Approve</button><button type="button" class="outline-btn" data-act="delete">Reject</button></div></td></tr>`).join('');
   $('usersBody').innerHTML = active.map(u => { const me = u.email === ME?.email;
     return `<tr data-email="${esc(u.email)}"><td><b>${esc(u.name)}</b>${me ? '<span class="badge-you">You</span>' : ''}<small>${esc(u.title)}</small></td><td>${esc(u.email)}</td>
-    <td>${me ? esc(u.role) : `<select class="role-select" data-field="role">${opts(j.roles, u.role)}</select>`}</td>
-    <td>${me ? esc(u.unit) : unitCell(u)}</td>
-    <td>${me ? '' : '<div class="user-actions"><button type="button" class="gold-btn" data-act="update">Save</button><button type="button" class="outline-btn" data-act="delete">Delete</button></div>'}</td></tr>`; }).join('');
+    <td>${me || !admin ? esc(u.role) : `<select class="role-select" data-field="role">${opts(j.roles, u.role)}</select>`}</td>
+    <td>${me || !admin ? esc(u.unit) : unitCell(u)}</td>
+    <td>${me || !admin ? '' : '<div class="user-actions"><button type="button" class="gold-btn" data-act="update">Save</button><button type="button" class="outline-btn" data-act="delete">Delete</button></div>'}</td></tr>`; }).join('');
   document.querySelectorAll('#usersPage tr[data-email]').forEach(syncUnitSelect);
 }
 /** A Contributor needs one unit; Admin and Viewer see all units. */
