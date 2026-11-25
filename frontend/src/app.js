@@ -3,14 +3,13 @@
      Service Records     Student_Key, Unit, Date, Activity_Type        (one row per interaction; units upload)
      Student Attributes  Student_Key + de-identified attributes         (Institutional Research)
      Enrollment          Term, Dimension, Group, Enrolled              (denominators; Institutional Research)
-   Everything is processed in the browser and saved in this browser's IndexedDB.
+   Files are checked in the browser. Saved data and the upload history live on the server (SQLite),
+   so every signed-in user on every device sees the same dashboard.
    "Load Sample Data" loads the synthetic files in data/sample/.                                   */
 
 const $ = id => document.getElementById(id);
 const MAX_UPLOAD_MB = 500, MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;   // largest CSV accepted on Upload Data
 const SUPPRESS = 10;                       // groups under this size are shown as "<10"
-const STORE_HISTORY = 'dosUploadHistory';  // upload log (localStorage, small)
-const DB_NAME = 'dosDashboard', DB_STORE = 'data';
 const SAMPLE = { records: 'data/sample/service_records.csv', students: 'data/sample/students.csv', enrollment: 'data/sample/enrollment.csv' };
 
 const UNITS = [
@@ -110,51 +109,44 @@ function unitMatch(u, sel) { return !sel || (sel.startsWith('area:') ? UNIT_AREA
 function selLabel(sel) { return !sel ? 'All units' : sel.startsWith('area:') ? `All ${sel.slice(5)} units` : sel; }
 function recKey(r) { return `${r.k}|${r.u}|${r.d}|${r.t}`; }
 
-// ------------------------------------------------------------------ storage (IndexedDB holds the data; localStorage only the log)
-let _db = null;
-function idb() {
-  if (_db) return Promise.resolve(_db);
-  return new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(DB_STORE);
-    r.onsuccess = () => res((_db = r.result));
-    r.onerror = () => rej(r.error);
-  });
-}
-async function idbReq(mode, fn) {
-  const db = await idb();
-  return new Promise((res, rej) => { const req = fn(db.transaction(DB_STORE, mode).objectStore(DB_STORE)); req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
-}
-const idbGet = key => idbReq('readonly', s => s.get(key));
-const idbSet = (key, val) => idbReq('readwrite', s => s.put(val, key));
-const idbClear = () => idbReq('readwrite', s => s.clear());
-
+// ------------------------------------------------------------------ storage (shared on the server, like a shared drive)
+let HISTORY = [];
+/** Save one data set to the server. The server checks the user's role before saving. */
 async function persist(which) {
-  if (which === 'records') await idbSet('records', RECORDS.map(r => [r.k, r.u, r.d, r.t]));
-  if (which === 'students') await idbSet('students', [...STUDENTS.values()]);
+  let rows;
+  if (which === 'records') rows = RECORDS.map(r => [r.k, r.u, r.d, r.t]);
+  if (which === 'students') rows = [...STUDENTS.values()];
   if (which === 'enrollment') {
-    const flat = [];
-    for (const [t, dims] of Object.entries(ENROLL)) for (const [d, groups] of Object.entries(dims)) for (const [g, n] of Object.entries(groups)) flat.push([t, d, g, n]);
-    await idbSet('enrollment', flat);
+    rows = [];
+    for (const [t, dims] of Object.entries(ENROLL)) for (const [d, groups] of Object.entries(dims)) for (const [g, n] of Object.entries(groups)) rows.push([t, d, g, n]);
   }
+  const r = await api('/api/data', { name: which, rows });
+  if (!r.ok) { alert(r.message || 'Could not save to the server.'); await loadShared(); throw new Error(r.message); }
 }
-function getUploadHistory() { try { return JSON.parse(localStorage.getItem(STORE_HISTORY) || '[]'); } catch { return []; } }
-function saveUploadHistory(h) { try { localStorage.setItem(STORE_HISTORY, JSON.stringify(h)); } catch (e) { console.error(e); } }
-function logUpload(type, name, records, status) {
-  const h = getUploadHistory(); h.unshift({ date: new Date().toLocaleString(), type, name, records, status, by: ME?.email || '' }); saveUploadHistory(h); renderHistory();
+/** Read the shared data and history from the server. */
+async function loadShared(toLatest = true) {
+  const [d, h] = await Promise.all([api('/api/data'), api('/api/history')]);
+  if (!d.ok) return;
+  RECORDS = (d.records || []).map(([k, u, dt, t]) => ({ k, u, d: dt, t, term: termOf(dt) }));
+  STUDENTS = new Map((d.students || []).map(x => [x.Student_Key, x]));
+  ENROLL = {};
+  for (const [t, dm, g, n] of d.enrollment || []) ((ENROLL[t] ??= {})[dm] ??= {})[g] = n;
+  HISTORY = h.ok ? h.history : [];
+  refreshAll(toLatest); renderHistory();
+}
+async function logUpload(type, name, records, status) {
+  const r = await api('/api/history', { type, name, records, status });
+  if (r.ok) HISTORY = r.history;
+  renderHistory();
 }
 
 // ------------------------------------------------------------------ load
 async function init() {
-  try { localStorage.removeItem('dosExtraRecords'); } catch {}   // key from an earlier draft
-  const [recs, studs, enr] = await Promise.all([idbGet('records'), idbGet('students'), idbGet('enrollment')]);
-  RECORDS = (recs || []).map(([k, u, d, t]) => ({ k, u, d, t, term: termOf(d) }));
-  STUDENTS = new Map((studs || []).map(s => [s.Student_Key, s]));
-  ENROLL = {};
-  for (const [t, d, g, n] of enr || []) ((ENROLL[t] ??= {})[d] ??= {})[g] = n;
+  try { ['dosExtraRecords', 'dosUploadHistory'].forEach(k => localStorage.removeItem(k)); indexedDB.deleteDatabase('dosDashboard'); } catch {}   // old per-browser storage
   bindEvents();
   refreshAll(true);
   renderHistory();
+  window.addEventListener('focus', () => { if (ME) loadShared(false); });   // pick up changes other users made
 }
 
 /** Re-index after data changes, rebuild menus, keep the user's selections where possible. */
@@ -172,7 +164,7 @@ function refreshAll(toLatest) {
 async function loadSampleData() {
   if (!(await allowed('sample'))) return;
   if ((RECORDS.length || STUDENTS.size || Object.keys(ENROLL).length) &&
-      !window.confirm('Load Sample Data replaces all data currently in this browser with the synthetic sample. Continue?')) return;
+      !window.confirm('Load Sample Data replaces the shared data for ALL users with the synthetic sample. Continue?')) return;
   const btns = document.querySelectorAll('.sample-btn'); btns.forEach(b => { b.disabled = true; b.dataset.label ??= b.textContent; b.textContent = 'Loading…'; });
   try {
     const [svc, stu, enr] = await Promise.all(Object.values(SAMPLE).map(u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(u); return r.text(); })));
@@ -186,9 +178,10 @@ async function loadSampleData() {
 }
 async function clearAllData() {
   if (!(await allowed('clear_all'))) return;
-  if (!window.confirm('Delete ALL dashboard data stored in this browser (service records, student attributes, and enrollment)? This cannot be undone.')) return;
+  if (!window.confirm('Delete ALL dashboard data for every user (service records, student attributes, and enrollment)? This cannot be undone.')) return;
+  const r = await api('/api/data/clear', {});
+  if (!r.ok) return alert(r.message || 'Could not delete the data.');
   RECORDS = []; STUDENTS = new Map(); ENROLL = {};
-  await idbClear();
   logUpload('All', '—', 0, 'All data cleared');
   refreshAll(true);
 }
@@ -198,7 +191,7 @@ async function clearUnitData() {
   const unit = ME?.unit, n = RECORDS.filter(r => r.u === unit).length;
   if (!(await allowed('clear_unit'))) return;
   if (!n) return alert(`There are no ${unit} records to remove.`);
-  if (!window.confirm(`Remove all ${fmt(n)} ${unit} service records from this browser? Other units are not affected. This cannot be undone.`)) return;
+  if (!window.confirm(`Remove all ${fmt(n)} ${unit} service records for all users? Other units are not affected. This cannot be undone.`)) return;
   RECORDS = RECORDS.filter(r => r.u !== unit);
   await persist('records');
   logUpload('Service Records', '—', n, `Removed all ${unit} records`);
@@ -684,15 +677,17 @@ function renderDataStatus() {
 }
 
 function renderHistory() {
-  const h = getUploadHistory();
-  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td>${esc(x.by || '—')}</td><td>${ME?.role === 'Admin' ? `<button class="delete-history-btn" type="button" data-history-index="${i}">Delete</button>` : ''}</td></tr>`).join('')
+  const h = HISTORY;
+  $('historyBody').innerHTML = h.length ? h.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || 'Service Records')}</td><td>${esc(x.name)}</td><td>${fmt(x.records)}</td><td>${esc(x.status)}</td><td>${esc(x.by || '—')}</td><td>${ME?.role === 'Admin' ? `<button class="delete-history-btn" type="button" data-history-id="${x.id}">Delete</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">No uploads yet.</td></tr>';
-  document.querySelectorAll('.delete-history-btn').forEach(btn => (btn.onclick = () => deleteHistoryEntry(Number(btn.dataset.historyIndex))));
+  document.querySelectorAll('.delete-history-btn').forEach(btn => (btn.onclick = () => deleteHistoryEntry(Number(btn.dataset.historyId))));
 }
-function deleteHistoryEntry(i) {
-  const h = getUploadHistory(); const e = h[i]; if (!e) return;
-  if (!window.confirm(`Delete this Data History entry?\n\n${e.name}\n${e.date}\n\nThis only deletes the history log. Dashboard data will NOT be removed.`)) return;
-  h.splice(i, 1); saveUploadHistory(h); renderHistory();
+async function deleteHistoryEntry(id) {
+  const e = HISTORY.find(x => x.id === id); if (!e) return;
+  if (!window.confirm(`Delete this Data History entry for all users?\n\n${e.name}\n${e.date}\n\nThis only deletes the history log. Dashboard data will NOT be removed.`)) return;
+  const r = await api('/api/history/delete', { id });
+  if (!r.ok) return alert(r.message || 'Could not delete the entry.');
+  HISTORY = r.history; renderHistory();
 }
 
 // ------------------------------------------------------------------ reports
@@ -760,7 +755,7 @@ function bindEvents() {
   $('clearDataBtn').onclick = clearAllData; $('clearUnitBtn').onclick = clearUnitData;
   $('goUploadBtn').onclick = () => showPage('upload'); $('menuBtn').onclick = () => $('sidebar').classList.toggle('open');
 }
-init().catch(err => { console.error(err); $('overviewSubtitle').textContent = 'Could not open browser storage. Use a normal (not private) browser window.'; });
+init().catch(err => { console.error(err); $('overviewSubtitle').textContent = 'Could not start the dashboard. Refresh the page.'; });
 
 // ------------------------------------------------------------------ authentication
 async function checkSession() {
@@ -798,7 +793,7 @@ function applyRole(user) {
   $('userChip').innerHTML = ME ? `${esc(ME.name)} · <b>${esc(ME.role)}</b>${ME.role === 'Contributor' ? ` · ${esc(ME.unit)}` : ''}` : '';
   $('roleNote').innerHTML = !ME ? '' : ME.role === 'Admin' ? ''
     : ME.role === 'Contributor' ? `You can upload records for ${esc(ME.unit)} only.` : '';
-  renderHistory();
+  if (ME) loadShared(); else { HISTORY = []; renderHistory(); }
   if (document.querySelector('#usersPage.active-page, #uploadPage.active-page')) showPage(document.querySelector('.active-page').id.replace('Page', ''));
 }
 
