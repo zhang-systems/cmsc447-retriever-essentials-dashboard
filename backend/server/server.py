@@ -6,12 +6,14 @@ Sprint 2 adds role-based access:
   Viewer       can only look at the dashboard and export reports
 Sprint 3: users are saved in a SQLite database (dashboard.db), so they stay after a restart.
 Passwords are stored as salted PBKDF2 hashes, not plain text.
+Shared data: service records, student attributes, enrollment, and the upload history are also saved
+in dashboard.db, so every user on every device sees the same dashboard (like a shared drive).
 """
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
-import json, os, re, secrets, threading, sqlite3, hashlib, hmac
+import json, os, re, secrets, threading, sqlite3, hashlib, hmac, datetime
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend"
 DB_PATH = Path(os.environ.get("DB_PATH", Path(__file__).resolve().parent / "dashboard.db"))
@@ -67,6 +69,11 @@ def init_db():
         con.execute("""CREATE TABLE IF NOT EXISTS users (
             email TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT, role TEXT NOT NULL,
             unit TEXT NOT NULL, status TEXT NOT NULL, password TEXT NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS datasets (
+            name TEXT PRIMARY KEY, rows TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS upload_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, type TEXT, name TEXT,
+            records INTEGER, status TEXT, by_email TEXT NOT NULL)""")
         empty = con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
     if empty:
         for email in USERS: save_user(email)
@@ -74,6 +81,40 @@ def init_db():
         rows = con.execute("SELECT email, name, title, role, unit, status, password FROM users").fetchall()
     USERS.clear()
     for r in rows: USERS[r[0]] = dict(zip(FIELDS, r[1:]))
+
+
+DATASETS = ("records", "students", "enrollment")
+
+
+def load_datasets():
+    with db() as con:
+        rows = con.execute("SELECT name, rows FROM datasets").fetchall()
+    out = {n: [] for n in DATASETS}
+    for n, r in rows: out[n] = json.loads(r)
+    return out
+
+
+def save_dataset(name, rows, email):
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO datasets (name, rows, updated_at, updated_by) VALUES (?,?,?,?)",
+                    (name, json.dumps(rows), datetime.datetime.now().isoformat(timespec="seconds"), email))
+
+
+def list_history():
+    with db() as con:
+        rows = con.execute("SELECT id, date, type, name, records, status, by_email FROM upload_history ORDER BY id DESC").fetchall()
+    return [dict(zip(("id", "date", "type", "name", "records", "status", "by"), r)) for r in rows]
+
+
+def check_records_change(me, new_rows):
+    """A Contributor may only change rows for their own unit. Other units' rows must stay the same."""
+    if me["role"] == "Admin": return True, ""
+    if me["role"] != "Contributor": return False, "Viewers can look at the dashboard but cannot change data."
+    old = load_datasets()["records"]
+    other = lambda rows: sorted(tuple(r) for r in rows if r[1] != me["unit"])
+    if other(old) != other(new_rows):
+        return False, f"You can only change records for {me['unit']}."
+    return True, ""
 
 
 def public(email):
@@ -127,6 +168,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/session":
             email = self._email()
             return self._json(200, {"authenticated": bool(email), "user": public(email) if email else None})
+        if path in ("/api/data", "/api/history"):
+            email = self._email()
+            if not email: return self._json(401, {"ok": False, "message": "Please sign in."})
+            if path == "/api/data": return self._json(200, {"ok": True, **load_datasets()})
+            return self._json(200, {"ok": True, "history": list_history()})
         if path == "/api/users":
             email = self._email()
             if not email: return self._json(401, {"ok": False, "message": "Please sign in."})
@@ -180,6 +226,34 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/authorize":
             ok, msg = can(me, data.get("action"), data.get("type"), data.get("units") or [])
             return self._json(200 if ok else 403, {"ok": ok, "message": msg})
+
+        if path == "/api/data":
+            name, rows = data.get("name"), data.get("rows")
+            if name not in DATASETS or not isinstance(rows, list):
+                return self._json(400, {"ok": False, "message": "Unknown data set."})
+            if name == "records": ok, msg = check_records_change(me, rows)
+            else: ok, msg = (me["role"] == "Admin", "Only an Admin can change Student Attributes or Enrollment.")
+            if not ok: return self._json(403, {"ok": False, "message": msg})
+            with LOCK: save_dataset(name, rows, email)
+            return self._json(200, {"ok": True})
+
+        if path == "/api/data/clear":
+            if me["role"] != "Admin": return self._json(403, {"ok": False, "message": "Only an Admin can delete all data."})
+            with LOCK, db() as con: con.execute("DELETE FROM datasets")
+            return self._json(200, {"ok": True})
+
+        if path == "/api/history":
+            if me["role"] == "Viewer": return self._json(403, {"ok": False, "message": "Viewers cannot upload."})
+            with LOCK, db() as con:
+                con.execute("INSERT INTO upload_history (date, type, name, records, status, by_email) VALUES (?,?,?,?,?,?)",
+                            (datetime.datetime.now().strftime("%m/%d/%Y, %I:%M:%S %p"), str(data.get("type", ""))[:60],
+                             str(data.get("name", ""))[:200], int(data.get("records") or 0), str(data.get("status", ""))[:200], email))
+            return self._json(200, {"ok": True, "history": list_history()})
+
+        if path == "/api/history/delete":
+            if me["role"] != "Admin": return self._json(403, {"ok": False, "message": "Only an Admin can delete history entries."})
+            with LOCK, db() as con: con.execute("DELETE FROM upload_history WHERE id = ?", (int(data.get("id") or 0),))
+            return self._json(200, {"ok": True, "history": list_history()})
 
         if not path.startswith("/api/users"):
             return self._json(404, {"ok": False})
