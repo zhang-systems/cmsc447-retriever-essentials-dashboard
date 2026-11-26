@@ -11,3 +11,6 @@ salt.txt
 *.db
 *.sqlite
 *.sqlite3
+
+# Local server backup
+backend/server/server_backup.py
