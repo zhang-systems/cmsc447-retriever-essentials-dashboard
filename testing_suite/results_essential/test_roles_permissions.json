@@ -1,0 +1,63 @@
+{
+  "tests": [
+    {
+      "uc": "UC-10",
+      "id": "TC10",
+      "description": "Contributor can upload records for their own department",
+      "input": "Contributor = Retriever Essentials; upload unit = Retriever Essentials",
+      "expected": "HTTP 200; upload is authorized",
+      "actual": "HTTP 200, message = ",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC11",
+      "description": "Contributor cannot upload records belonging to another department",
+      "input": "Contributor = Retriever Essentials; file contains Retriever Essentials and Retriever CARE",
+      "expected": "HTTP 403; message identifies Retriever CARE",
+      "actual": "HTTP 403, message = You can only upload records for Retriever Essentials. This file also has: Retriever CARE.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC12",
+      "description": "Contributor cannot upload Student Attributes",
+      "input": "Contributor attempts to upload a students file",
+      "expected": "HTTP 403; Admin permission required",
+      "actual": "HTTP 403, message = Only an Admin can upload Student Attributes or Enrollment (they come from Institutional Research).",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC13",
+      "description": "Viewer cannot upload dashboard data",
+      "input": "Viewer attempts to upload Retriever Essentials records",
+      "expected": "HTTP 403; upload is denied",
+      "actual": "HTTP 403, message = Viewers can look at the dashboard but cannot change data.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC14",
+      "description": "Viewer cannot access the user-management API",
+      "input": "Viewer sends GET /api/users",
+      "expected": "HTTP 403; only Admin can manage users",
+      "actual": "HTTP 403, message = Only an Admin can manage users.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC15",
+      "description": "Viewer does not see Upload Data or Manage Users menus",
+      "input": "Sign in to the dashboard as viewer@umbc.edu",
+      "expected": "Upload Data and Manage Users menus are hidden",
+      "actual": "All editor-only and Admin-only elements hidden = True",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:06:23.454967",
+  "end": "2026-11-26T14:06:25.827267",
+  "passed": 6,
+  "failed": 0,
+  "total": 6
+}

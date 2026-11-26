@@ -175,10 +175,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"ok": True, "history": list_history()})
         if path == "/api/users":
             email = self._email()
-            if not email: return self._json(401, {"ok": False, "message": "Please sign in."})
-            # Everyone signed in can see the user list (read-only). Pending requests are shown only to Admins.
-            admin = USERS[email]["role"] == "Admin"
-            users = [public(e) for e in USERS if admin or USERS[e]["status"] == "Active"]
+            if not email:
+                return self._json(401, {"ok": False, "message": "Please sign in."})
+            if USERS[email]["role"] != "Admin":
+                return self._json(403, {"ok": False, "message": "Only an Admin can manage users."})
+            users = [public(e) for e in USERS]
             return self._json(200, {"ok": True, "users": users, "roles": ROLES, "units": UNITS})
         return super().do_GET()
 

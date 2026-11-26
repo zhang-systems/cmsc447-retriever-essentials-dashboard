@@ -1,0 +1,256 @@
+{
+  "start": "2026-11-26T14:04:53.199912",
+  "tests": [
+    {
+      "uc": "UC-7",
+      "id": "TC01",
+      "description": "Active Admin can log in",
+      "input": "staff@umbc.edu / correct password",
+      "expected": "HTTP 200 and role Admin",
+      "actual": "HTTP 200, role = Admin",
+      "result": "Pass",
+      "feature": "LOGIN AND LOGOUT"
+    },
+    {
+      "uc": "UC-7",
+      "id": "TC02",
+      "description": "Incorrect password is rejected",
+      "input": "staff@umbc.edu / WrongPassword!",
+      "expected": "HTTP 401 and invalid email or password message",
+      "actual": "HTTP 401, message = Invalid email or password.",
+      "result": "Pass",
+      "feature": "LOGIN AND LOGOUT"
+    },
+    {
+      "uc": "UC-7",
+      "id": "TC03",
+      "description": "Logging out ends the session",
+      "input": "Sign in as Viewer, sign out, then check the session",
+      "expected": "Logout succeeds and authenticated is false",
+      "actual": "Logout HTTP 200; session HTTP 200; authenticated = False",
+      "result": "Pass",
+      "feature": "LOGIN AND LOGOUT"
+    },
+    {
+      "uc": "UC-8",
+      "id": "TC04",
+      "description": "Valid registration request",
+      "input": "pending1795719924154@umbc.edu / abcdefgh",
+      "expected": "HTTP 200; request saved as Pending",
+      "actual": "HTTP 200, message = Request sent. An Admin will approve it.",
+      "result": "Pass",
+      "feature": "REGISTRATION"
+    },
+    {
+      "uc": "UC-8",
+      "id": "TC05",
+      "description": "Registration rejects a 7-character password",
+      "input": "short1795719924154@umbc.edu / abcdefg",
+      "expected": "HTTP 400; password is too short",
+      "actual": "HTTP 400, message = Password must be 8 to 30 characters.",
+      "result": "Pass",
+      "feature": "REGISTRATION"
+    },
+    {
+      "uc": "UC-8",
+      "id": "TC06",
+      "description": "Pending user cannot log in before Admin approval",
+      "input": "pending1795719924154@umbc.edu / abcdefgh",
+      "expected": "HTTP 403; account is waiting for approval",
+      "actual": "HTTP 403, message = Your access request is waiting for Admin approval.",
+      "result": "Pass",
+      "feature": "REGISTRATION"
+    },
+    {
+      "uc": "UC-9",
+      "id": "TC07",
+      "description": "Admin approves a pending user as Contributor",
+      "input": "Approve approve1795719952377@umbc.edu as Contributor in Pride Center",
+      "expected": "Request accepted; approval succeeds; user can sign in as Contributor",
+      "actual": "Request HTTP 200; approval HTTP 200; login HTTP 200; role = Contributor",
+      "result": "Pass",
+      "feature": "USER MANAGEMENT"
+    },
+    {
+      "uc": "UC-9",
+      "id": "TC08",
+      "description": "Admin adds and deletes another user",
+      "input": "Add and then delete delete1795719952377@umbc.edu",
+      "expected": "User deletion succeeds and deleted account cannot sign in",
+      "actual": "Add HTTP 200; delete HTTP 200; login after deletion HTTP 401",
+      "result": "Pass",
+      "feature": "USER MANAGEMENT"
+    },
+    {
+      "uc": "UC-9",
+      "id": "TC09",
+      "description": "Contributor cannot add users",
+      "input": "care@umbc.edu attempts to add a Viewer",
+      "expected": "HTTP 403; only an Admin can manage users",
+      "actual": "HTTP 403, message = Only an Admin can manage users.",
+      "result": "Pass",
+      "feature": "USER MANAGEMENT"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC10",
+      "description": "Contributor can upload records for their own department",
+      "input": "Contributor = Retriever Essentials; upload unit = Retriever Essentials",
+      "expected": "HTTP 200; upload is authorized",
+      "actual": "HTTP 200, message = ",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC11",
+      "description": "Contributor cannot upload records belonging to another department",
+      "input": "Contributor = Retriever Essentials; file contains Retriever Essentials and Retriever CARE",
+      "expected": "HTTP 403; message identifies Retriever CARE",
+      "actual": "HTTP 403, message = You can only upload records for Retriever Essentials. This file also has: Retriever CARE.",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC12",
+      "description": "Contributor cannot upload Student Attributes",
+      "input": "Contributor attempts to upload a students file",
+      "expected": "HTTP 403; Admin permission required",
+      "actual": "HTTP 403, message = Only an Admin can upload Student Attributes or Enrollment (they come from Institutional Research).",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC13",
+      "description": "Viewer cannot upload dashboard data",
+      "input": "Viewer attempts to upload Retriever Essentials records",
+      "expected": "HTTP 403; upload is denied",
+      "actual": "HTTP 403, message = Viewers can look at the dashboard but cannot change data.",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC14",
+      "description": "Viewer cannot access the user-management API",
+      "input": "Viewer sends GET /api/users",
+      "expected": "HTTP 403; only Admin can manage users",
+      "actual": "HTTP 403, message = Only an Admin can manage users.",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-11",
+      "id": "TC15",
+      "description": "Viewer does not see Upload Data or Manage Users menus",
+      "input": "Sign in to the dashboard as viewer@umbc.edu",
+      "expected": "Upload Data and Manage Users menus are hidden",
+      "actual": "All editor-only and Admin-only elements hidden = True",
+      "result": "Pass",
+      "feature": "ROLES AND PERMISSIONS"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC16",
+      "description": "Valid: one correct service record",
+      "input": "One valid Retriever Essentials record",
+      "expected": "1 new, 0 invalid",
+      "actual": "\u2713 Detected: Service Records \u2014 1 rows \u00b7 TC16_valid_record.csv Department: Retriever Essentials \u00b7 1 new \u00b7 0 duplicates skipped \u00b7 0 invalid CancelConfirm Upload",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC17",
+      "description": "Invalid: file is not .csv",
+      "input": "Upload records.txt",
+      "expected": "Not a CSV file",
+      "actual": "Not a CSV file. Please choose a .csv file.",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC18",
+      "description": "Invalid: CSV contains an Email column",
+      "input": "Valid service columns plus Email",
+      "expected": "Rejected because of personal information",
+      "actual": "File rejected: it has personal information columns (Email). Remove them and use Student_Key instead. Nothing was added.",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC19",
+      "description": "Boundary: same record appears twice in one file",
+      "input": "Two identical service records",
+      "expected": "1 new, 1 duplicate",
+      "actual": "\u2713 Detected: Service Records \u2014 2 rows \u00b7 TC19_duplicate_rows.csv Department: Retriever Essentials \u00b7 1 new \u00b7 1 duplicates skipped \u00b7 0 invalid CancelConfirm Upload",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC20",
+      "description": "Valid: upload and confirm a 61-record CSV file",
+      "input": "61 valid service records",
+      "expected": "61 new records added",
+      "actual": "\u2713Uploaded: Service Records \u2014 61 new records added. View dashboard \u00b7 See Data History",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC21",
+      "description": "Invalid: Contributor uploads a file containing another department",
+      "input": "One Retriever Essentials row and one Retriever CARE row",
+      "expected": "Upload blocked and Retriever CARE identified",
+      "actual": "Not allowed: Service Records. You can only upload records for Retriever Essentials. This file also has: Retriever CARE. Nothing was added.",
+      "result": "Pass",
+      "feature": "CSV UPLOAD"
+    },
+    {
+      "uc": "UC-03",
+      "id": "TC22",
+      "description": "Valid: Fall 2026 dashboard calculations",
+      "input": "Select Fall 2026 and All units",
+      "expected": "30 unique students and 49 interactions",
+      "actual": "30 unique students, 49 interactions",
+      "result": "Pass",
+      "feature": "DASHBOARD AND PRIVACY"
+    },
+    {
+      "uc": "UC-03",
+      "id": "TC23",
+      "description": "Boundary: suppress a department with 9 students",
+      "input": "Fall 2026, Retriever CARE",
+      "expected": "Unique student count displayed as <10",
+      "actual": "<10 unique students, 9 interactions",
+      "result": "Pass",
+      "feature": "DASHBOARD AND PRIVACY"
+    },
+    {
+      "uc": "UC-4",
+      "id": "TC24",
+      "description": "Valid: Reach Summary export protects student identifiers",
+      "input": "Export Reach Summary CSV",
+      "expected": "CSV contains no Student_Key or other Key column",
+      "actual": "CSV header: Term, Unit, Unique Students, Interactions, Students Using 2+ Units, Enrolled, Participation Rate",
+      "result": "Pass",
+      "feature": "DATA EXPORTS"
+    },
+    {
+      "uc": "UC-4",
+      "id": "TC25",
+      "description": "Valid: Representation export contains demographic groups",
+      "input": "Export Representation Table CSV",
+      "expected": "At least 2 data rows",
+      "actual": "2 data rows in Representation CSV",
+      "result": "Pass",
+      "feature": "DATA EXPORTS"
+    }
+  ],
+  "end": "2026-11-26T14:08:46.676999"
+}

@@ -1,0 +1,27 @@
+{
+  "tests": [
+    {
+      "uc": "UC-4",
+      "id": "TC24",
+      "description": "Valid: Reach Summary export protects student identifiers",
+      "input": "Export Reach Summary CSV",
+      "expected": "CSV contains no Student_Key or other Key column",
+      "actual": "CSV header: Term, Unit, Unique Students, Interactions, Students Using 2+ Units, Enrolled, Participation Rate",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-4",
+      "id": "TC25",
+      "description": "Valid: Representation export contains demographic groups",
+      "input": "Export Representation Table CSV",
+      "expected": "At least 2 data rows",
+      "actual": "2 data rows in Representation CSV",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:08:36.186072",
+  "end": "2026-11-26T14:08:46.676999",
+  "passed": 2,
+  "failed": 0,
+  "total": 2
+}

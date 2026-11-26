@@ -1,0 +1,36 @@
+{
+  "tests": [
+    {
+      "uc": "UC-8",
+      "id": "TC04",
+      "description": "Valid registration request",
+      "input": "pending1795719924154@umbc.edu / abcdefgh",
+      "expected": "HTTP 200; request saved as Pending",
+      "actual": "HTTP 200, message = Request sent. An Admin will approve it.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-8",
+      "id": "TC05",
+      "description": "Registration rejects a 7-character password",
+      "input": "short1795719924154@umbc.edu / abcdefg",
+      "expected": "HTTP 400; password is too short",
+      "actual": "HTTP 400, message = Password must be 8 to 30 characters.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-8",
+      "id": "TC06",
+      "description": "Pending user cannot log in before Admin approval",
+      "input": "pending1795719924154@umbc.edu / abcdefgh",
+      "expected": "HTTP 403; account is waiting for approval",
+      "actual": "HTTP 403, message = Your access request is waiting for Admin approval.",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:05:24.154882",
+  "end": "2026-11-26T14:05:24.243560",
+  "passed": 3,
+  "failed": 0,
+  "total": 3
+}

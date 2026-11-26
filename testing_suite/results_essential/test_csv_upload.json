@@ -1,0 +1,63 @@
+{
+  "tests": [
+    {
+      "uc": "UC-01",
+      "id": "TC16",
+      "description": "Valid: one correct service record",
+      "input": "One valid Retriever Essentials record",
+      "expected": "1 new, 0 invalid",
+      "actual": "\u2713 Detected: Service Records \u2014 1 rows \u00b7 TC16_valid_record.csv Department: Retriever Essentials \u00b7 1 new \u00b7 0 duplicates skipped \u00b7 0 invalid CancelConfirm Upload",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC17",
+      "description": "Invalid: file is not .csv",
+      "input": "Upload records.txt",
+      "expected": "Not a CSV file",
+      "actual": "Not a CSV file. Please choose a .csv file.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC18",
+      "description": "Invalid: CSV contains an Email column",
+      "input": "Valid service columns plus Email",
+      "expected": "Rejected because of personal information",
+      "actual": "File rejected: it has personal information columns (Email). Remove them and use Student_Key instead. Nothing was added.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC19",
+      "description": "Boundary: same record appears twice in one file",
+      "input": "Two identical service records",
+      "expected": "1 new, 1 duplicate",
+      "actual": "\u2713 Detected: Service Records \u2014 2 rows \u00b7 TC19_duplicate_rows.csv Department: Retriever Essentials \u00b7 1 new \u00b7 1 duplicates skipped \u00b7 0 invalid CancelConfirm Upload",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-01",
+      "id": "TC20",
+      "description": "Valid: upload and confirm a 61-record CSV file",
+      "input": "61 valid service records",
+      "expected": "61 new records added",
+      "actual": "\u2713Uploaded: Service Records \u2014 61 new records added. View dashboard \u00b7 See Data History",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-10",
+      "id": "TC21",
+      "description": "Invalid: Contributor uploads a file containing another department",
+      "input": "One Retriever Essentials row and one Retriever CARE row",
+      "expected": "Upload blocked and Retriever CARE identified",
+      "actual": "Not allowed: Service Records. You can only upload records for Retriever Essentials. This file also has: Retriever CARE. Nothing was added.",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:07:00.733068",
+  "end": "2026-11-26T14:07:13.213688",
+  "passed": 6,
+  "failed": 0,
+  "total": 6
+}

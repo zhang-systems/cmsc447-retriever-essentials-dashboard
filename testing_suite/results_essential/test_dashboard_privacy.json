@@ -1,0 +1,27 @@
+{
+  "tests": [
+    {
+      "uc": "UC-03",
+      "id": "TC22",
+      "description": "Valid: Fall 2026 dashboard calculations",
+      "input": "Select Fall 2026 and All units",
+      "expected": "30 unique students and 49 interactions",
+      "actual": "30 unique students, 49 interactions",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-03",
+      "id": "TC23",
+      "description": "Boundary: suppress a department with 9 students",
+      "input": "Fall 2026, Retriever CARE",
+      "expected": "Unique student count displayed as <10",
+      "actual": "<10 unique students, 9 interactions",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:07:47.143112",
+  "end": "2026-11-26T14:07:58.668650",
+  "passed": 2,
+  "failed": 0,
+  "total": 2
+}

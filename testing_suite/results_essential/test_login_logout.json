@@ -1,0 +1,36 @@
+{
+  "tests": [
+    {
+      "uc": "UC-7",
+      "id": "TC01",
+      "description": "Active Admin can log in",
+      "input": "staff@umbc.edu / correct password",
+      "expected": "HTTP 200 and role Admin",
+      "actual": "HTTP 200, role = Admin",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-7",
+      "id": "TC02",
+      "description": "Incorrect password is rejected",
+      "input": "staff@umbc.edu / WrongPassword!",
+      "expected": "HTTP 401 and invalid email or password message",
+      "actual": "HTTP 401, message = Invalid email or password.",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-7",
+      "id": "TC03",
+      "description": "Logging out ends the session",
+      "input": "Sign in as Viewer, sign out, then check the session",
+      "expected": "Logout succeeds and authenticated is false",
+      "actual": "Logout HTTP 200; session HTTP 200; authenticated = False",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:04:53.199912",
+  "end": "2026-11-26T14:04:53.318060",
+  "passed": 3,
+  "failed": 0,
+  "total": 3
+}

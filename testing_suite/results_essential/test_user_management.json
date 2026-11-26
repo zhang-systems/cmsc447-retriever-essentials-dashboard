@@ -1,0 +1,36 @@
+{
+  "tests": [
+    {
+      "uc": "UC-9",
+      "id": "TC07",
+      "description": "Admin approves a pending user as Contributor",
+      "input": "Approve approve1795719952377@umbc.edu as Contributor in Pride Center",
+      "expected": "Request accepted; approval succeeds; user can sign in as Contributor",
+      "actual": "Request HTTP 200; approval HTTP 200; login HTTP 200; role = Contributor",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-9",
+      "id": "TC08",
+      "description": "Admin adds and deletes another user",
+      "input": "Add and then delete delete1795719952377@umbc.edu",
+      "expected": "User deletion succeeds and deleted account cannot sign in",
+      "actual": "Add HTTP 200; delete HTTP 200; login after deletion HTTP 401",
+      "result": "Pass"
+    },
+    {
+      "uc": "UC-9",
+      "id": "TC09",
+      "description": "Contributor cannot add users",
+      "input": "care@umbc.edu attempts to add a Viewer",
+      "expected": "HTTP 403; only an Admin can manage users",
+      "actual": "HTTP 403, message = Only an Admin can manage users.",
+      "result": "Pass"
+    }
+  ],
+  "start": "2026-11-26T14:05:52.377817",
+  "end": "2026-11-26T14:05:52.630796",
+  "passed": 3,
+  "failed": 0,
+  "total": 3
+}
